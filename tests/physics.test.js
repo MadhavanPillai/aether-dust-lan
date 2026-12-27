@@ -6,29 +6,30 @@ import {
   mapNormalizedHandTo3D,
 } from '../public/tv/engine/physics.js';
 
-test('StardustPhysics initializes multi-layer floor stardust, bokeh mist motes, and canopy stars', () => {
+test('StardustPhysics initializes all stardust and low-lying mist grounded on the 3D floor', () => {
   const sim = new StardustPhysics(4000);
   assert.equal(sim.count, 4000);
   assert.equal(sim.pos.length, 4000 * 3);
   assert.equal(sim.layer.length, 4000);
 
   let floorCount = 0;
-  let bokehCount = 0;
-  let canopyCount = 0;
+  let mistCount = 0;
   let minX = Infinity;
   let maxX = -Infinity;
+  let maxY = -Infinity;
   for (let i = 0; i < sim.count; i++) {
     const x = sim.pos[i * 3];
+    const y = sim.pos[i * 3 + 1];
     if (x < minX) minX = x;
     if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
     if (sim.layer[i] === 0) floorCount++;
-    else if (sim.layer[i] === 1) bokehCount++;
-    else canopyCount++;
+    else mistCount++;
   }
   assert.ok(minX < -10 && maxX > 10, 'Floor should span wide across TV perspective');
-  assert.ok(floorCount > 2500, 'Majority of particles should fill the 3D floor');
-  assert.ok(bokehCount > 200, 'Should include floating bokeh/mist motes');
-  assert.ok(canopyCount > 50, 'Should include distant canopy pinpoints');
+  assert.ok(maxY < FLOOR_BASE_Y + 0.45, 'All resting particles should stay grounded on the 3D floor');
+  assert.ok(floorCount > 3000, 'Majority of particles should be fine floor stardust');
+  assert.ok(mistCount > 250, 'Should include low-lying floor bokeh mist motes');
 });
 
 test('StardustPhysics supports dynamic density resizing up to 60k particles', () => {

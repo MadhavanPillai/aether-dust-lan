@@ -281,8 +281,10 @@ export class AetherRenderer {
     this.gl.viewport(0, 0, pw, ph);
 
     const aspect = this.width / this.height;
-    const proj = createPerspectiveMat4((50 * Math.PI) / 180, aspect, 0.2, 60);
-    const view = createLookAtMat4([0, 4.15, 8.8], [0, -0.85, -1.2], [0, 1, 0]);
+    const proj = createPerspectiveMat4((48 * Math.PI) / 180, aspect, 0.2, 65);
+    // Low-angle perspective: keeps the entire 3D stardust floor in the lower half of the TV
+    // with clean dark space above for lifting ribbons and orbs.
+    const view = createLookAtMat4([0, 3.2, 9.5], [0, 1.35, -2.0], [0, 1, 0]);
     this.viewProj = mulMat4(proj, view);
   }
 
