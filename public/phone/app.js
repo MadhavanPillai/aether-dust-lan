@@ -1,0 +1,297 @@
+import { CalibrationWizard } from '../shared/calibration-wizard.js';
+import { HandTracker } from '../shared/hand-tracker.js';
+import {
+  fetchServerInfo,
+  getRoomFromUrl,
+  setRoomInUrl,
+} from '../shared/protocol.js';
+import { RtcRoomClient } from '../shared/rtc.js';
+import { VisionHandFilter } from '../shared/vision-filter.js';
+
+const roomBadge = document.getElementById('roomBadge');
+const tvDot = document.getElementById('tvDot');
+const tvStatus = document.getElementById('tvStatus');
+const telemetryPill = document.getElementById('telemetryPill');
+
+const camVideo = document.getElementById('camVideo');
+const previewCanvas = document.getElementById('previewCanvas');
+const previewOverlayMsg = document.getElementById('previewOverlayMsg');
+const gestureBadge = document.getElementById('gestureBadge');
+
+const startCamBtn = document.getElementById('startCamBtn');
+const flipCamBtn = document.getElementById('flipCamBtn');
+const resToggleBtn = document.getElementById('resToggleBtn');
+const handsToggleBtn = document.getElementById('handsToggleBtn');
+const patronusToggleBtn = document.getElementById('patronusToggleBtn');
+const resetDustBtn = document.getElementById('resetDustBtn');
+
+const calStatusText = document.getElementById('calStatusText');
+const bottomCenterBtn = document.getElementById('bottomCenterBtn');
+const calibrate5ptBtn = document.getElementById('calibrate5ptBtn');
+const calWizardPanel = document.getElementById('calWizardPanel');
+const calPromptText = document.getElementById('calPromptText');
+const lockPointBtn = document.getElementById('lockPointBtn');
+const cancelCalBtn = document.getElementById('cancelCalBtn');
+
+const touchpad = document.getElementById('touchpad');
+
+let facingMode = 'user';
+let ultraFastRes = false;
+let maxHands = 1;
+let patronusEnabled = true;
+let latestRttMs = null;
+let rtc = null;
+
+const filter = new VisionHandFilter({ mirrorX: true, useBottomCenterPreset: true });
+
+let tracker = null;
+const wizard = new CalibrationWizard({
+  filter,
+  getTracker: () => tracker,
+  sendCalibrationState: (payload) => rtc?.sendEvent(payload, 'tv'),
+  onStateChange: (snap) => {
+    calWizardPanel.classList.toggle('hidden', !snap.active);
+    if (snap.active) {
+      calPromptText.textContent = `${snap.stepIndex + 1}/${snap.totalSteps}: ${snap.step.prompt}`;
+    } else if (snap.preset.startsWith('bottom-center-tv')) {
+      calStatusText.textContent = `Bottom-Center TV Preset (${facingMode === 'user' ? 'Front' : 'Back'} Cam)`;
+    } else if (snap.isCalibrated) {
+      calStatusText.textContent = `Custom 5-Point Calibrated (${facingMode === 'user' ? 'Front' : 'Back'} Cam)`;
+    } else {
+      calStatusText.textContent = 'Default Camera Mapping';
+    }
+  },
+  onMessage: (msg) => {
+    calStatusText.textContent = msg;
+  },
+});
+
+function updatePatronusUi() {
+  patronusToggleBtn.textContent = patronusEnabled ? 'Patronus: ON' : 'Patronus: OFF';
+  patronusToggleBtn.classList.toggle('btn-active', patronusEnabled);
+}
+
+function updateCamButtons() {
+  const camLabel = facingMode === 'user' ? 'Front' : 'Back';
+  flipCamBtn.textContent = `Cam: ${camLabel}`;
+  startCamBtn.textContent = tracker?.running ? 'Stop Camera' : `Start ${camLabel} Camera`;
+}
+
+tracker = new HandTracker({
+  videoEl: camVideo,
+  canvasEl: previewCanvas,
+  filter,
+  facingMode,
+  maxHands,
+  idealWidth: 320,
+  idealHeight: 240,
+  onStatus: (msg) => {
+    previewOverlayMsg.innerHTML = msg;
+  },
+  onResult: ({ hands, fps, inferMs, resolution }) => {
+    const rttLabel = latestRttMs != null ? `${latestRttMs}ms` : '--';
+    telemetryPill.textContent = `UDP ${rttLabel} · ${fps} FPS · ${inferMs}ms (${resolution})`;
+
+    if (hands.length === 0) {
+      gestureBadge.classList.add('hidden');
+      return;
+    }
+
+    const primary = hands[0];
+    gestureBadge.classList.remove('hidden');
+    gestureBadge.textContent = primary.state === 'gather' ? 'GATHER ORB' : 'OPEN DRAG';
+    gestureBadge.classList.toggle('gather', primary.state === 'gather');
+
+    // During 5-point calibration, pinch locks the active corner/center hands-free
+    if (wizard.active) {
+      if (primary.pinchEdge) {
+        wizard.handlePinchEvent();
+      }
+      return;
+    }
+
+    // Stream each tracked hand over the unordered UDP-like WebRTC DataChannel
+    for (let i = 0; i < hands.length; i++) {
+      const h = hands[i];
+      rtc?.sendHand(
+        {
+          t: 'h',
+          s: h.slot,
+          x: h.x,
+          y: h.y,
+          z: h.z,
+          st: h.state === 'gather' ? 'g' : 'o',
+          j: h.joints,
+        },
+        'tv',
+      );
+
+      if (h.flickUp && patronusEnabled) {
+        rtc?.sendEvent({ type: 'patronus', x: h.x, y: h.y }, 'tv');
+      }
+    }
+  },
+});
+
+startCamBtn.addEventListener('click', async () => {
+  if (tracker.running) {
+    tracker.stop();
+    previewOverlayMsg.classList.remove('hidden');
+    previewOverlayMsg.innerHTML = 'Camera paused.<br />Tap <strong>Start Camera</strong> to resume.';
+    gestureBadge.classList.add('hidden');
+    updateCamButtons();
+    return;
+  }
+
+  try {
+    previewOverlayMsg.classList.remove('hidden');
+    await tracker.start(facingMode);
+    previewOverlayMsg.classList.add('hidden');
+    updateCamButtons();
+  } catch (err) {
+    previewOverlayMsg.classList.remove('hidden');
+    previewOverlayMsg.textContent = err.message || 'Could not start camera';
+  }
+});
+
+flipCamBtn.addEventListener('click', async () => {
+  facingMode = facingMode === 'user' ? 'environment' : 'user';
+  wizard.setFacingMode(facingMode);
+  updateCamButtons();
+  if (tracker.running) {
+    try {
+      await tracker.start(facingMode);
+    } catch (err) {
+      previewOverlayMsg.classList.remove('hidden');
+      previewOverlayMsg.textContent = err.message || 'Camera switch failed';
+    }
+  }
+});
+
+resToggleBtn.addEventListener('click', async () => {
+  ultraFastRes = !ultraFastRes;
+  const w = ultraFastRes ? 256 : 320;
+  const h = ultraFastRes ? 192 : 240;
+  resToggleBtn.textContent = ultraFastRes ? 'Res: 256×192 Fast' : 'Res: 320×240';
+  await tracker.setResolution(w, h);
+});
+
+handsToggleBtn.addEventListener('click', () => {
+  maxHands = maxHands === 1 ? 2 : 1;
+  handsToggleBtn.textContent = `Hands: ${maxHands}`;
+  tracker.setMaxHands(maxHands);
+});
+
+patronusToggleBtn.addEventListener('click', () => {
+  patronusEnabled = !patronusEnabled;
+  updatePatronusUi();
+  rtc?.sendEvent({ type: 'settings-sync', patronusEnabled }, 'tv');
+});
+
+resetDustBtn.addEventListener('click', () => {
+  rtc?.sendEvent({ type: 'reset-dust' }, 'tv');
+});
+
+bottomCenterBtn.addEventListener('click', () => {
+  wizard.applyBottomCenterPreset(true);
+});
+
+calibrate5ptBtn.addEventListener('click', () => {
+  if (!tracker.running) {
+    calStatusText.textContent = 'Start the camera first to run 5-point calibration.';
+    return;
+  }
+  wizard.startFull();
+});
+
+lockPointBtn.addEventListener('click', () => {
+  wizard.captureCurrentPoint({ useStablePrePinch: false });
+});
+
+cancelCalBtn.addEventListener('click', () => {
+  wizard.cancel();
+});
+
+// Touchpad fallback (streams over the same UDP hand channel)
+const activeTouches = new Map();
+function emitTouchpadHand(clientX, clientY, isGather) {
+  const rect = touchpad.getBoundingClientRect();
+  const x = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+  const y = Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+  rtc?.sendHand(
+    {
+      t: 'h',
+      s: 0,
+      x: Math.round(x * 10000) / 10000,
+      y: Math.round(y * 10000) / 10000,
+      z: isGather ? 0.65 : 0.45,
+      st: isGather ? 'g' : 'o',
+      j: null,
+    },
+    'tv',
+  );
+}
+
+touchpad.addEventListener('pointerdown', (e) => {
+  touchpad.setPointerCapture(e.pointerId);
+  activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  emitTouchpadHand(e.clientX, e.clientY, activeTouches.size >= 2);
+});
+
+touchpad.addEventListener('pointermove', (e) => {
+  if (!activeTouches.has(e.pointerId)) return;
+  activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  emitTouchpadHand(e.clientX, e.clientY, activeTouches.size >= 2);
+});
+
+touchpad.addEventListener('pointerup', (e) => {
+  activeTouches.delete(e.pointerId);
+});
+
+touchpad.addEventListener('pointercancel', (e) => {
+  activeTouches.delete(e.pointerId);
+});
+
+async function init() {
+  let info = null;
+  try {
+    info = await fetchServerInfo();
+  } catch {}
+  const room = getRoomFromUrl() || info?.defaultRoom || 'DUST';
+  setRoomInUrl(room);
+  roomBadge.textContent = `Room ${room}`;
+
+  wizard.setFacingMode(facingMode);
+  updatePatronusUi();
+  updateCamButtons();
+
+  rtc = new RtcRoomClient({
+    role: 'phone',
+    room,
+    name: 'Phone Hand Cam',
+    onEvent: (_peer, msg) => {
+      if (msg?.type === 'settings-sync' && typeof msg.patronusEnabled === 'boolean') {
+        patronusEnabled = msg.patronusEnabled;
+        updatePatronusUi();
+      }
+    },
+    onPeersChange: (peers) => {
+      const tv = peers.find((p) => p.role === 'tv');
+      if (tv?.handOpen) {
+        tvDot.className = 'dot ok';
+        tvStatus.textContent = 'TV UDP Connected';
+        latestRttMs = tv.rttMs;
+      } else if (tv) {
+        tvDot.className = 'dot warn';
+        tvStatus.textContent = 'Connecting WebRTC...';
+      } else {
+        tvDot.className = 'dot warn';
+        tvStatus.textContent = 'Waiting for TV...';
+        latestRttMs = null;
+      }
+    },
+  });
+  rtc.connect();
+}
+
+init();

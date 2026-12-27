@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Aether Dust — Phone Hand Controller</title>
+  <link rel="stylesheet" href="/styles/base.css" />
+  <link rel="stylesheet" href="/phone/phone.css" />
+</head>
+<body>
+  <div class="phone-shell">
+    <header class="phone-header">
+      <div class="title-row">
+        <span class="sparkle">✦</span>
+        <strong>Aether Dust</strong>
+        <span id="roomBadge" class="pill">Room ----</span>
+      </div>
+      <div class="status-row">
+        <span class="pill"><span id="tvDot" class="dot warn"></span><span id="tvStatus">Connecting TV...</span></span>
+        <span id="telemetryPill" class="pill">UDP --ms · -- FPS</span>
+      </div>
+    </header>
+
+    <main class="phone-main">
+      <!-- Camera preview stage -->
+      <section class="glass-card preview-card">
+        <div class="preview-stage">
+          <video id="camVideo" playsinline muted class="hidden"></video>
+          <canvas id="previewCanvas" class="preview-canvas"></canvas>
+          <div id="previewOverlayMsg" class="preview-placeholder">
+            Prop phone at <strong>bottom center of TV</strong><br />
+            and tap <strong>Start Camera</strong>
+          </div>
+          <div id="gestureBadge" class="gesture-badge hidden">OPEN DRAG</div>
+        </div>
+
+        <div class="primary-actions">
+          <button id="startCamBtn" class="btn btn-primary" type="button">Start Front Camera</button>
+          <button id="flipCamBtn" class="btn" type="button">Cam: Front</button>
+        </div>
+
+        <div class="quick-grid">
+          <button id="resToggleBtn" class="btn btn-sm" type="button">Res: 320×240</button>
+          <button id="handsToggleBtn" class="btn btn-sm" type="button">Hands: 1</button>
+          <button id="patronusToggleBtn" class="btn btn-sm btn-active" type="button">Patronus: ON</button>
+          <button id="resetDustBtn" class="btn btn-sm" type="button">Reset Dust</button>
+        </div>
+      </section>
+
+      <!-- Bottom-Center TV Calibration Card -->
+      <section class="glass-card cal-card">
+        <div class="cal-header">
+          <div>
+            <strong>TV Alignment</strong>
+            <div id="calStatusText" class="cal-sub">Bottom-Center TV Preset Active</div>
+          </div>
+          <div class="cal-btns">
+            <button id="bottomCenterBtn" class="btn btn-sm btn-gold-active" type="button">
+              Bottom-Center TV
+            </button>
+            <button id="calibrate5ptBtn" class="btn btn-sm" type="button">
+              5-Point Calibrate
+            </button>
+          </div>
+        </div>
+
+        <div id="calWizardPanel" class="cal-wizard hidden">
+          <p id="calPromptText" class="cal-prompt">Hold hand at Top-Left of TV</p>
+          <div class="cal-wizard-actions">
+            <button id="lockPointBtn" class="btn btn-primary btn-sm" type="button">Lock Point</button>
+            <button id="cancelCalBtn" class="btn btn-sm" type="button">Cancel</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Fallback Touchpad for Handheld Use -->
+      <section class="glass-card touchpad-card">
+        <div class="touchpad-header">
+          <span>Touchpad Backup (drag to swirl · 2 fingers to gather)</span>
+        </div>
+        <div id="touchpad" class="touchpad-area">
+          <span>Slide finger here to drag TV stardust</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/phone/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aether Dust LAN — Laptop Hub</title>
+  <link rel="stylesheet" href="/styles/base.css" />
+  <style>
+    body {
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+    }
+    .hub {
+      width: 100%;
+      max-width: 760px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .hub-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+    .panel {
+      padding: 16px;
+    }
+    .mouse-pad {
+      height: 220px;
+      border-radius: 14px;
+      border: 1px dashed rgba(248, 208, 122, 0.35);
+      background: rgba(8, 12, 26, 0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.86rem;
+      cursor: crosshair;
+      user-select: none;
+      margin-top: 10px;
+    }
+    .preview-box {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      border-radius: 12px;
+      background: #070a18;
+      border: 1px solid var(--border-subtle);
+      overflow: hidden;
+      margin: 10px 0;
+    }
+    .preview-box canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="hub">
+    <div class="hub-header">
+      <div>
+        <strong style="font-size: 1.25rem;">✦ Aether Dust — Laptop Hub</strong>
+        <span id="roomBadge" class="pill" style="margin-left: 8px;">Room ----</span>
+      </div>
+      <div class="row">
+        <span class="pill"><span id="tvDot" class="dot warn"></span><span id="tvStatus">Waiting for TV...</span></span>
+        <button id="patronusToggleBtn" class="btn btn-sm btn-active" type="button">Patronus: ON</button>
+        <a id="openTvLink" class="btn btn-sm btn-primary" href="/tv" target="_blank">Open TV View</a>
+      </div>
+    </div>
+
+    <div class="grid">
+      <section class="glass-card panel">
+        <strong>Mouse Test Pad (UDP Stream to TV)</strong>
+        <p style="margin: 4px 0 0; font-size: 0.8rem; color: var(--text-muted);">
+          Move cursor to drag stardust · Hold click to gather orb · Double-click for Patronus
+        </p>
+        <div id="mousePad" class="mouse-pad">Move mouse here to test UDP streaming</div>
+      </section>
+
+      <section class="glass-card panel">
+        <strong>Optional Laptop Webcam (320×240)</strong>
+        <div class="preview-box">
+          <video id="camVideo" playsinline muted class="hidden"></video>
+          <canvas id="previewCanvas"></canvas>
+        </div>
+        <div class="row">
+          <button id="startWebcamBtn" class="btn btn-sm btn-primary" type="button">Start Webcam</button>
+          <button id="resetDustBtn" class="btn btn-sm" type="button">Reset Dust</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module" src="/laptop/app.js"></script>
+</body>
+</html>

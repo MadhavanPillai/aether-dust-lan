@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Aether Dust LAN — TV Display</title>
+  <link rel="stylesheet" href="/styles/base.css" />
+  <link rel="stylesheet" href="/tv/tv.css" />
+</head>
+<body>
+  <div class="tv-stage">
+    <canvas id="glCanvas" class="stage-canvas"></canvas>
+    <canvas id="overlayCanvas" class="stage-canvas overlay-canvas"></canvas>
+  </div>
+
+  <!-- Minimal auto-hiding TV HUD -->
+  <header id="tvHud" class="tv-hud">
+    <div class="hud-left">
+      <div class="brand-badge">
+        <span class="sparkle-icon">✦</span>
+        <span>Aether Dust</span>
+      </div>
+      <div class="pill">
+        <span id="connDot" class="dot warn"></span>
+        <span id="connText">Waiting for Phone...</span>
+      </div>
+      <div class="pill" id="roomPill">Room: ----</div>
+      <div class="pill" id="perfPill">-- FPS · UDP --ms</div>
+    </div>
+
+    <div class="hud-right">
+      <select id="densitySelect" class="btn btn-sm" title="Stardust density">
+        <option value="light">12k Dust (TV Fast)</option>
+        <option value="medium" selected>22k Dust (Balanced)</option>
+        <option value="dense">34k Dust (Dense)</option>
+      </select>
+      <button id="patronusToggleBtn" class="btn btn-sm btn-active" type="button" title="Toggle Patronus Cast">
+        Patronus: ON
+      </button>
+      <button id="soundToggleBtn" class="btn btn-sm btn-gold-active" type="button" title="Toggle Jingling Sound">
+        Sound: ON
+      </button>
+      <button id="qrBtn" class="btn btn-sm" type="button">Phone QR</button>
+      <button id="fullscreenBtn" class="btn btn-sm" type="button">Fullscreen</button>
+    </div>
+  </header>
+
+  <!-- TV Sound Unlock & Welcome Modal (responds to click, touch, or TV Remote OK/Enter) -->
+  <div id="welcomeOverlay" class="modal-backdrop">
+    <div class="glass-card welcome-card">
+      <div class="welcome-icon">✦</div>
+      <h1>Aether Dust</h1>
+      <p class="welcome-desc">
+        Command a shimmering 3D floor of luminous stardust on your TV.
+        Sweep your hand to drag flowing light ribbons,
+        <span class="hl-gold">pinch / close your fist</span> to gather a levitating orb,
+        or <span class="hl-cyan">flick upward</span> to cast a Patronus.
+      </p>
+      <div class="welcome-actions">
+        <button id="enterTvBtn" class="btn btn-primary btn-lg" type="button" autofocus>
+          Enter &amp; Enable TV Sound
+        </button>
+        <button id="enterMutedBtn" class="btn btn-lg" type="button">
+          Enter Muted
+        </button>
+      </div>
+      <p class="welcome-hint">
+        TV Remote: Press <strong>OK / Enter</strong> to unlock audio &amp; start.
+        Connect your phone via QR for UDP hand tracking.
+      </p>
+    </div>
+  </div>
+
+  <!-- Phone QR Join Overlay -->
+  <div id="qrModal" class="modal-backdrop hidden">
+    <div class="glass-card qr-card">
+      <div class="qr-header">
+        <h2>Connect Phone Camera</h2>
+        <button id="closeQrBtn" class="btn btn-sm" type="button">Close</button>
+      </div>
+      <div id="qrContainer" class="qr-box"></div>
+      <div class="qr-room">Room Code: <strong id="qrRoomCode">----</strong></div>
+      <p id="qrUrlText" class="qr-url"></p>
+      <p class="qr-tip">
+        Prop your phone at the <strong>bottom center of the TV</strong> and tap Start Camera.
+      </p>
+    </div>
+  </div>
+
+  <script type="module" src="/tv/app.js"></script>
+</body>
+</html>

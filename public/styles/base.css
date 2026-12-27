@@ -1,0 +1,145 @@
+:root {
+  --bg-deep: #050712;
+  --bg-surface: rgba(14, 18, 34, 0.78);
+  --bg-surface-solid: #0e1222;
+  --border-subtle: rgba(180, 198, 255, 0.14);
+  --border-strong: rgba(248, 208, 122, 0.35);
+  --text-main: #f4f7ff;
+  --text-muted: #98a4c2;
+  --accent-gold: #f8d07a;
+  --accent-pink: #df9cff;
+  --accent-cyan: #7ae4ff;
+  --accent-green: #5eead4;
+  --accent-danger: #fb7185;
+  --radius-lg: 20px;
+  --radius-md: 12px;
+  --radius-pill: 999px;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 50% 62%, #0c1229 0%, #050712 68%, #020308 100%);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+select,
+input {
+  font-family: inherit;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: rgba(24, 30, 52, 0.85);
+  color: var(--text-main);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn:hover,
+.btn:focus-visible {
+  outline: none;
+  border-color: rgba(255, 255, 255, 0.35);
+  background: rgba(34, 42, 72, 0.95);
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn-primary {
+  background: linear-gradient(90deg, #ffe08a 0%, #f7b89c 48%, #d99bff 100%);
+  color: #111322;
+  border-color: transparent;
+  box-shadow: 0 0 24px rgba(248, 208, 122, 0.25);
+}
+
+.btn-primary:hover,
+.btn-primary:focus-visible {
+  background: linear-gradient(90deg, #ffeaab 0%, #fac7b0 48%, #e4b2ff 100%);
+  box-shadow: 0 0 30px rgba(248, 208, 122, 0.42);
+}
+
+.btn-active {
+  border-color: var(--accent-cyan);
+  background: rgba(122, 228, 255, 0.18);
+  color: var(--accent-cyan);
+}
+
+.btn-gold-active {
+  border-color: var(--accent-gold);
+  background: rgba(248, 208, 122, 0.18);
+  color: var(--accent-gold);
+}
+
+.btn-sm {
+  padding: 6px 13px;
+  font-size: 0.82rem;
+}
+
+.glass-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  background: rgba(14, 18, 34, 0.78);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.dot.ok {
+  background: var(--accent-green);
+  box-shadow: 0 0 8px var(--accent-green);
+}
+
+.dot.warn {
+  background: var(--accent-gold);
+  box-shadow: 0 0 8px var(--accent-gold);
+}
+
+.dot.err {
+  background: var(--accent-danger);
+}
+
+.hidden {
+  display: none !important;
+}
