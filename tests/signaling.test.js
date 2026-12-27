@@ -94,6 +94,18 @@ test('Dual HTTP+HTTPS mode bridges HTTP TV and HTTPS Phone in the same room', as
   const httpsPort = app.httpsServer.address().port;
 
   try {
+    // /phone on HTTP should auto-redirect to HTTPS; /tv on HTTP serves 200 directly
+    const phoneHttpRes = await fetch(`http://127.0.0.1:${httpPort}/phone?room=DUAL`, {
+      redirect: 'manual',
+    });
+    assert.equal(phoneHttpRes.status, 302);
+    assert.ok(phoneHttpRes.headers.get('location')?.startsWith('https://'));
+
+    const tvHttpRes = await fetch(`http://127.0.0.1:${httpPort}/tv?room=DUAL`, {
+      redirect: 'manual',
+    });
+    assert.equal(tvHttpRes.status, 200);
+
     const tvWs = new WebSocket(`ws://127.0.0.1:${httpPort}/ws`);
     await new Promise((resolve) => tvWs.once('open', resolve));
     const tvWelcomeP = waitForMessage(tvWs);

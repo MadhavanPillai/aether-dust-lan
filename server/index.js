@@ -91,6 +91,27 @@ export function createAppServer(options = {}) {
 
     const pathname = decodeURIComponent(parsedUrl.pathname);
 
+    // In dual mode, enforce HTTPS for /phone (camera requires secure context)
+    // and HTTP for /tv (avoids Smart TV self-signed certificate errors).
+    if (mode === 'dual') {
+      const hostNameOnly = (parsedUrl.hostname || lanIp).replace(/^\[|\]$/g, '');
+      const search = parsedUrl.search || '';
+      if (reqProto === 'http' && /^\/phone\/?$/.test(pathname)) {
+        res.writeHead(302, {
+          Location: `https://${hostNameOnly}:${httpsPort}/phone${search}`,
+        });
+        res.end();
+        return;
+      }
+      if (reqProto === 'https' && /^\/tv\/?$/.test(pathname)) {
+        res.writeHead(302, {
+          Location: `http://${hostNameOnly}:${port}/tv${search}`,
+        });
+        res.end();
+        return;
+      }
+    }
+
     if (pathname === '/api/info') {
       const body = JSON.stringify({
         mode,
