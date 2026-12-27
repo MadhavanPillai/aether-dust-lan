@@ -6,12 +6,14 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { WebSocketServer } from 'ws';
 import { ensureLanCert } from './gen-cert.js';
-import { generateRoomCode, getLocalLanIp, normalizeRoomCode } from './network.js';
+import { getLocalLanIp, normalizeRoomCode } from './network.js';
 import { SignalingHub } from './signaling.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const publicDir = path.join(rootDir, 'public');
+
+export const DEFAULT_ROOM = 'ZTDR';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -29,34 +31,56 @@ const MIME_TYPES = {
 
 /**
  * Creates the Aether Dust LAN server.
- * Serves both TV and Phone over HTTPS by default (pass `--http` or `{ https: false }` for plain HTTP).
+ *
+ * - Fixed default room: `ZTDR` (room query parameter is optional).
+ * - Default `dual` mode serves:
+ *   * HTTP  on `port` (default 3000)      -> TV page (`http://<LAN-IP>:3000/tv`, no cert errors)
+ *   * HTTPS on `httpsPort` (default 3443) -> Phone page (`https://<LAN-IP>:3443/phone`, camera secure context)
+ *   Both servers share the same SignalingHub so HTTP TV and HTTPS Phone connect seamlessly.
  */
 export function createAppServer(options = {}) {
   const port = Number(options.port ?? process.env.PORT ?? 3000);
-  const cliNoHttps = process.argv.includes('--http') || process.argv.includes('--no-https');
-  const useHttps = Boolean(options.https ?? !cliNoHttps);
+  const httpsPort = Number(options.httpsPort ?? process.env.HTTPS_PORT ?? 3443);
+
+  let mode = options.mode;
+  if (!mode) {
+    if (options.https === false) mode = 'http';
+    else if (options.https === true && options.dual === false) mode = 'https';
+    else mode = 'dual';
+  }
+
   const lanIp = options.lanIp || getLocalLanIp();
-  const defaultRoom = normalizeRoomCode(options.room) || generateRoomCode(4);
-  const protocol = useHttps ? 'https' : 'http';
+  const defaultRoom = normalizeRoomCode(options.room) || DEFAULT_ROOM;
+  const protocol = mode === 'https' ? 'https' : 'http';
   const signaling = new SignalingHub();
 
+  const roomSuffix = defaultRoom === DEFAULT_ROOM ? '' : `?room=${defaultRoom}`;
+
   const buildUrls = () => {
-    const origin = `${protocol}://${lanIp}:${port}`;
-    const localOrigin = `${protocol}://localhost:${port}`;
+    const httpOrigin = `http://${lanIp}:${port}`;
+    const httpsOrigin =
+      mode === 'dual' ? `https://${lanIp}:${httpsPort}` : `https://${lanIp}:${port}`;
+    const tvOrigin = mode === 'https' ? httpsOrigin : httpOrigin;
+    const phoneOrigin = mode === 'http' ? httpOrigin : httpsOrigin;
+    const localOrigin =
+      mode === 'https' ? `https://localhost:${port}` : `http://localhost:${port}`;
+
     return {
-      launcher: `${origin}/?room=${defaultRoom}`,
-      laptop: `${localOrigin}/laptop?room=${defaultRoom}`,
-      laptopLan: `${origin}/laptop?room=${defaultRoom}`,
-      tv: `${origin}/tv?room=${defaultRoom}`,
-      phone: `${origin}/phone?room=${defaultRoom}`,
+      launcher: `${tvOrigin}/${roomSuffix}`,
+      laptop: `${localOrigin}/laptop${roomSuffix}`,
+      laptopLan: `${tvOrigin}/laptop${roomSuffix}`,
+      tv: `${tvOrigin}/tv${roomSuffix}`,
+      tvHttps: mode === 'dual' ? `${httpsOrigin}/tv${roomSuffix}` : `${tvOrigin}/tv${roomSuffix}`,
+      phone: `${phoneOrigin}/phone${roomSuffix}`,
     };
   };
 
   const requestHandler = async (req, res) => {
+    const reqProto = req.socket?.encrypted ? 'https' : 'http';
     const hostHeader = req.headers.host || `${lanIp}:${port}`;
     let parsedUrl;
     try {
-      parsedUrl = new URL(req.url || '/', `${protocol}://${hostHeader}`);
+      parsedUrl = new URL(req.url || '/', `${reqProto}://${hostHeader}`);
     } catch {
       res.writeHead(400);
       res.end('Bad Request');
@@ -65,10 +89,23 @@ export function createAppServer(options = {}) {
 
     const pathname = decodeURIComponent(parsedUrl.pathname);
 
+    // In dual mode, automatically redirect HTTP /phone to HTTPS so mobile camera always works
+    if (mode === 'dual' && reqProto === 'http' && /^\/phone\/?$/.test(pathname)) {
+      const hostNameOnly = (parsedUrl.hostname || lanIp).replace(/^\[|\]$/g, '');
+      const search = parsedUrl.search || '';
+      res.writeHead(302, {
+        Location: `https://${hostNameOnly}:${httpsPort}/phone${search}`,
+      });
+      res.end();
+      return;
+    }
+
     if (pathname === '/api/info') {
       const body = JSON.stringify({
+        mode,
         lanIp,
         port,
+        httpsPort: mode === 'dual' ? httpsPort : mode === 'https' ? port : null,
         protocol,
         defaultRoom,
         urls: buildUrls(),
@@ -146,9 +183,28 @@ export function createAppServer(options = {}) {
     });
   };
 
-  let server;
+  let server = null;
+  let httpsServer = null;
+  let wss = null;
+  let wssHttps = null;
   let certInfo = null;
-  if (useHttps) {
+
+  if (mode === 'dual') {
+    server = http.createServer(requestHandler);
+    wss = new WebSocketServer({ server, path: '/ws' });
+    signaling.attach(wss);
+
+    certInfo = ensureLanCert(lanIp, { certsDir: options.certsDir });
+    httpsServer = https.createServer(
+      {
+        key: fs.readFileSync(certInfo.keyPath),
+        cert: fs.readFileSync(certInfo.certPath),
+      },
+      requestHandler,
+    );
+    wssHttps = new WebSocketServer({ server: httpsServer, path: '/ws' });
+    signaling.attach(wssHttps);
+  } else if (mode === 'https') {
     certInfo = ensureLanCert(lanIp, { certsDir: options.certsDir });
     server = https.createServer(
       {
@@ -157,24 +213,45 @@ export function createAppServer(options = {}) {
       },
       requestHandler,
     );
+    wss = new WebSocketServer({ server, path: '/ws' });
+    signaling.attach(wss);
   } else {
     server = http.createServer(requestHandler);
+    wss = new WebSocketServer({ server, path: '/ws' });
+    signaling.attach(wss);
   }
 
-  const wss = new WebSocketServer({ server, path: '/ws' });
-  signaling.attach(wss);
-
-  return { server, wss, signaling, port, lanIp, defaultRoom, protocol, certInfo, buildUrls };
+  return {
+    mode,
+    server,
+    httpsServer,
+    wss,
+    wssHttps,
+    signaling,
+    port,
+    httpsPort: mode === 'dual' ? httpsPort : null,
+    lanIp,
+    defaultRoom,
+    protocol,
+    certInfo,
+    buildUrls,
+  };
 }
 
 function parseCliArgs(argv) {
   const opts = {};
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--https') opts.https = true;
-    else if (arg === '--http' || arg === '--no-https') opts.https = false;
-    else if (arg === '--port' && argv[i + 1]) {
+    if (arg === '--https-only') {
+      opts.mode = 'https';
+    } else if (arg === '--https' || arg === '--dual') {
+      opts.mode = 'dual';
+    } else if (arg === '--http' || arg === '--no-https') {
+      opts.mode = 'http';
+    } else if (arg === '--port' && argv[i + 1]) {
       opts.port = Number(argv[++i]);
+    } else if (arg === '--https-port' && argv[i + 1]) {
+      opts.httpsPort = Number(argv[++i]);
     } else if (arg === '--room' && argv[i + 1]) {
       opts.room = argv[++i];
     }
@@ -186,16 +263,23 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const cli = parseCliArgs(process.argv.slice(2));
   const app = createAppServer(cli);
 
-  app.server.listen(app.port, '0.0.0.0', async () => {
+  const onAllListening = async () => {
     const urls = app.buildUrls();
 
     console.log('\n╔════════════════════════════════════════════════════════════╗');
     console.log('║               ✨ AETHER DUST LAN SERVER ✨                 ║');
     console.log('╚════════════════════════════════════════════════════════════╝');
-    console.log(`  Mode      : ${app.protocol.toUpperCase()} (${app.certInfo ? app.certInfo.source + ' cert' : 'plain HTTP'})`);
+    if (app.mode === 'dual') {
+      console.log(`  Mode      : HTTP :${app.port} (TV) + HTTPS :${app.httpsPort} (Phone & TV)`);
+    } else {
+      console.log(`  Mode      : ${app.mode.toUpperCase()} (:${app.port})`);
+    }
     console.log(`  LAN IP    : ${app.lanIp}`);
-    console.log(`  Room Code : ${app.defaultRoom}`);
-    console.log(`  TV Screen : ${urls.tv}`);
+    console.log(`  Room Code : ${app.defaultRoom} (optional in URL)`);
+    console.log(`  TV (HTTP) : ${urls.tv}`);
+    if (app.mode === 'dual') {
+      console.log(`  TV (HTTPS): ${urls.tvHttps}`);
+    }
     console.log(`  Phone Cam : ${urls.phone}`);
     console.log(`  Laptop    : ${urls.laptop}\n`);
 
@@ -206,5 +290,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     } catch {
       // Ignore terminal QR failure
     }
-  });
+  };
+
+  if (app.mode === 'dual' && app.httpsServer) {
+    Promise.all([
+      new Promise((resolve) => app.server.listen(app.port, '0.0.0.0', resolve)),
+      new Promise((resolve) => app.httpsServer.listen(app.httpsPort, '0.0.0.0', resolve)),
+    ]).then(onAllListening);
+  } else {
+    app.server.listen(app.port, '0.0.0.0', onAllListening);
+  }
 }

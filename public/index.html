@@ -110,7 +110,7 @@
 
     <div class="room-row">
       <label class="pill" for="roomInput">Room</label>
-      <input id="roomInput" class="room-input" maxlength="8" value="DUST" />
+      <input id="roomInput" class="room-input" maxlength="8" value="ZTDR" />
     </div>
 
     <div class="roles">
@@ -147,17 +147,16 @@
     let info = null;
 
     async function updateLinks() {
-      const room = normalizeRoomCode(roomInput.value) || 'DUST';
-      const tvUrl = info?.urls?.tv
-        ? info.urls.tv.replace(/room=[^&]+/, `room=${room}`)
-        : `/tv?room=${room}`;
-      const phoneUrl = info?.urls?.phone
-        ? info.urls.phone.replace(/room=[^&]+/, `room=${room}`)
-        : `${window.location.origin}/phone?room=${room}`;
+      const room = normalizeRoomCode(roomInput.value) || 'ZTDR';
+      const suffix = room === 'ZTDR' ? '' : `?room=${room}`;
+      const baseTv = (info?.urls?.tv || '/tv').split('?')[0];
+      const basePhone = (info?.urls?.phone || `${window.location.origin}/phone`).split('?')[0];
+      const tvUrl = `${baseTv}${suffix}`;
+      const phoneUrl = `${basePhone}${suffix}`;
       tvLink.href = tvUrl;
       phoneLink.href = phoneUrl;
-      laptopLink.href = `/laptop?room=${room}`;
-      lanInfo.textContent = `TV: ${tvUrl} · Phone: ${phoneUrl}`;
+      laptopLink.href = `/laptop${suffix}`;
+      lanInfo.textContent = `TV (HTTP): ${tvUrl} · Phone (HTTPS): ${phoneUrl}`;
       try {
         const res = await fetch(`/api/qr?text=${encodeURIComponent(phoneUrl)}`);
         if (res.ok) qrBox.innerHTML = await res.text();
@@ -170,7 +169,7 @@
       try {
         info = await fetchServerInfo();
       } catch {}
-      roomInput.value = getRoomFromUrl() || info?.defaultRoom || 'DUST';
+      roomInput.value = getRoomFromUrl() || info?.defaultRoom || 'ZTDR';
       updateLinks();
     })();
   </script>

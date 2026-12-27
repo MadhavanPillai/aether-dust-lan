@@ -33,19 +33,20 @@ Requires **Node.js 18+** (tested on Node 22).
 npm install
 ```
 
-### 2. Start the Local HTTPS Server
+### 2. Start the Local Server
 ```bash
 npm start
 ```
 
-- **TV Browser**: `https://<LAPTOP-LAN-IP>:3000/tv?room=<ROOM>`
-- **Phone Controller**: `https://<LAPTOP-LAN-IP>:3000/phone?room=<ROOM>`
-- **Laptop Hub (optional)**: `https://localhost:3000/laptop?room=<ROOM>`
+Room is fixed to **`ZTDR`** by default (no `?room=` needed in the URL):
+- **TV Browser (HTTP — no cert error)**: `http://<LAPTOP-LAN-IP>:3000/tv` (also available over HTTPS at `https://<LAPTOP-LAN-IP>:3443/tv`)
+- **Phone Controller (HTTPS — for mobile camera)**: `https://<LAPTOP-LAN-IP>:3443/phone`
+- **Laptop Hub (optional)**: `http://localhost:3000/laptop`
 
 Optional CLI flags:
 ```bash
-node server/index.js --https --port 3443 --room DUST
-node server/index.js --http --port 3000 --room DUST
+node server/index.js --port 3000 --https-port 3443 --room ZTDR
+node server/index.js --http --port 3000
 ```
 
 ## Running Tests

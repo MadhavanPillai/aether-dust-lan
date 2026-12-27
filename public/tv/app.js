@@ -264,19 +264,24 @@ async function initNetwork() {
     serverInfo = await fetchServerInfo();
   } catch {
     serverInfo = {
-      defaultRoom: 'DUST',
-      urls: { phone: `${window.location.origin}/phone?room=DUST` },
+      defaultRoom: 'ZTDR',
+      urls: { phone: `${window.location.origin}/phone` },
     };
   }
 
-  activeRoom = getRoomFromUrl() || serverInfo.defaultRoom || 'DUST';
-  setRoomInUrl(activeRoom);
+  const urlRoom = getRoomFromUrl();
+  activeRoom = urlRoom || serverInfo.defaultRoom || 'ZTDR';
+  if (urlRoom) setRoomInUrl(activeRoom);
   roomPill.textContent = `Room: ${activeRoom}`;
   qrRoomCode.textContent = activeRoom;
 
-  const phoneUrl = serverInfo.urls?.phone
-    ? serverInfo.urls.phone.replace(/room=[^&]+/, `room=${activeRoom}`)
-    : `${window.location.origin}/phone?room=${activeRoom}`;
+  const basePhoneUrl = serverInfo.urls?.phone || `${window.location.origin}/phone`;
+  const phoneUrl =
+    activeRoom === 'ZTDR'
+      ? basePhoneUrl
+      : basePhoneUrl.includes('room=')
+        ? basePhoneUrl.replace(/room=[^&]+/, `room=${activeRoom}`)
+        : `${basePhoneUrl}?room=${activeRoom}`;
   qrUrlText.textContent = phoneUrl;
 
   try {

@@ -262,8 +262,9 @@ async function init() {
   try {
     info = await fetchServerInfo();
   } catch {}
-  const room = getRoomFromUrl() || info?.defaultRoom || 'DUST';
-  setRoomInUrl(room);
+  const urlRoom = getRoomFromUrl();
+  const room = urlRoom || info?.defaultRoom || 'ZTDR';
+  if (urlRoom) setRoomInUrl(room);
   roomBadge.textContent = `Room ${room}`;
 
   wizard.setFacingMode(facingMode);
