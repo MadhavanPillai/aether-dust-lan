@@ -148,12 +148,16 @@
 
     async function updateLinks() {
       const room = normalizeRoomCode(roomInput.value) || 'DUST';
-      tvLink.href = `/tv?room=${room}`;
-      phoneLink.href = `/phone?room=${room}`;
+      const tvUrl = info?.urls?.tv
+        ? info.urls.tv.replace(/room=[^&]+/, `room=${room}`)
+        : `/tv?room=${room}`;
+      const phoneUrl = info?.urls?.phone
+        ? info.urls.phone.replace(/room=[^&]+/, `room=${room}`)
+        : `${window.location.origin}/phone?room=${room}`;
+      tvLink.href = tvUrl;
+      phoneLink.href = phoneUrl;
       laptopLink.href = `/laptop?room=${room}`;
-      const origin = info ? `${info.protocol}://${info.lanIp}:${info.port}` : window.location.origin;
-      const phoneUrl = `${origin}/phone?room=${room}`;
-      lanInfo.textContent = `Phone URL: ${phoneUrl}`;
+      lanInfo.textContent = `TV: ${tvUrl} · Phone: ${phoneUrl}`;
       try {
         const res = await fetch(`/api/qr?text=${encodeURIComponent(phoneUrl)}`);
         if (res.ok) qrBox.innerHTML = await res.text();

@@ -75,3 +75,61 @@ test('HTTP API, QR endpoint, and WebSocket room signaling relay work end-to-end'
     await new Promise((resolve) => app.server.close(resolve));
   }
 });
+
+test('Dual HTTP+HTTPS mode bridges HTTP TV and HTTPS Phone in the same room', async () => {
+  const app = createAppServer({
+    mode: 'dual',
+    port: 0,
+    httpsPort: 0,
+    room: 'DUAL',
+    lanIp: '127.0.0.1',
+  });
+
+  await Promise.all([
+    new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve)),
+    new Promise((resolve) => app.httpsServer.listen(0, '127.0.0.1', resolve)),
+  ]);
+
+  const httpPort = app.server.address().port;
+  const httpsPort = app.httpsServer.address().port;
+
+  try {
+    const tvWs = new WebSocket(`ws://127.0.0.1:${httpPort}/ws`);
+    await new Promise((resolve) => tvWs.once('open', resolve));
+    const tvWelcomeP = waitForMessage(tvWs);
+    tvWs.send(JSON.stringify({ type: 'join', room: 'DUAL', role: 'tv' }));
+    const tvWelcome = await tvWelcomeP;
+
+    const phoneWs = new WebSocket(`wss://127.0.0.1:${httpsPort}/ws`, {
+      rejectUnauthorized: false,
+    });
+    await new Promise((resolve) => phoneWs.once('open', resolve));
+    const tvPeerJoinedP = waitForMessage(tvWs);
+    const phoneWelcomeP = waitForMessage(phoneWs);
+    phoneWs.send(JSON.stringify({ type: 'join', room: 'DUAL', role: 'phone' }));
+
+    const [phoneWelcome, tvPeerJoined] = await Promise.all([phoneWelcomeP, tvPeerJoinedP]);
+    assert.equal(phoneWelcome.peers.length, 1);
+    assert.equal(tvPeerJoined.peer.role, 'phone');
+
+    const signalReceivedP = waitForMessage(tvWs);
+    phoneWs.send(
+      JSON.stringify({
+        type: 'signal',
+        to: tvWelcome.peerId,
+        data: { kind: 'sdp', description: { type: 'offer', sdp: 'v=0' } },
+      }),
+    );
+    const relayed = await signalReceivedP;
+    assert.equal(relayed.type, 'signal');
+    assert.equal(relayed.from, phoneWelcome.peerId);
+
+    tvWs.close();
+    phoneWs.close();
+  } finally {
+    await new Promise((resolve) => app.wss.close(resolve));
+    await new Promise((resolve) => app.wssHttps.close(resolve));
+    await new Promise((resolve) => app.server.close(resolve));
+    await new Promise((resolve) => app.httpsServer.close(resolve));
+  }
+});

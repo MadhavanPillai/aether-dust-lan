@@ -34,28 +34,26 @@ npm install
 ```
 
 ### 2. Start the Local Server
-**HTTPS mode (default & recommended — required by iOS Safari & Android Chrome for mobile camera access on Wi-Fi):**
+**Dual HTTP + HTTPS mode (default & recommended — zero certificate errors on Smart TVs + HTTPS camera support on Phones):**
 
 ```bash
 npm start
 ```
 
-**Plain HTTP mode (for localhost testing without self-signed cert prompt):**
-
-```bash
-npm run start:http
-```
+- **TV Browser (HTTP — no certificate warning)**: `http://<LAPTOP-LAN-IP>:3000/tv?room=<ROOM>`
+- **Phone Controller (HTTPS — for mobile camera)**: `https://<LAPTOP-LAN-IP>:3443/phone?room=<ROOM>` (scan the QR code and accept the local self-signed cert once on your phone)
+- **Laptop Hub (optional)**: `http://localhost:3000/laptop?room=<ROOM>`
 
 Optional CLI flags:
 ```bash
-node server/index.js --https --port 3443 --room DUST
+node server/index.js --port 3000 --https-port 3443 --room DUST
 node server/index.js --http --port 3000 --room DUST
 ```
 
 ### 3. Open Each Device (Same Wi-Fi)
-1. **TV Browser**: Open `https://<LAPTOP-LAN-IP>:3000/tv?room=<ROOM>` (accept the local self-signed cert once), press **OK / Enter** (or click **Enter & Enable TV Sound**), and tap **Fullscreen**.
-2. **Phone Controller**: Scan the QR code shown in the terminal or TV **Phone QR** modal, prop the phone at the **bottom center of the TV**, and tap **Start Front Camera**.
-3. **Laptop Hub (optional)**: Open `https://localhost:3000/laptop?room=<ROOM>` to test UDP streaming with the Mouse Test Pad or Laptop Webcam.
+1. **TV Browser**: Open `http://<LAPTOP-LAN-IP>:3000/tv?room=<ROOM>` (no certificate error!), press **OK / Enter** (or click **Enter & Enable TV Sound**), and tap **Fullscreen**.
+2. **Phone Controller**: Scan the QR code shown in the terminal or TV **Phone QR** modal (opens `https://<LAPTOP-LAN-IP>:3443/phone?room=<ROOM>`), prop the phone at the **bottom center of the TV**, and tap **Start Front Camera**.
+3. **Laptop Hub (optional)**: Open `http://localhost:3000/laptop?room=<ROOM>` to test UDP streaming with the Mouse Test Pad or Laptop Webcam.
 
 ---
 
