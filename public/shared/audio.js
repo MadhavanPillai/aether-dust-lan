@@ -230,16 +230,4 @@ export class AetherAudio {
       this.orbGain.gain.setTargetAtTime(0.0001, now, 0.12);
     }
   }
-
-  /**
-   * Ethereal Patronus surge chord (only triggered when Patronus cast is enabled).
-   */
-  playPatronusCast() {
-    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
-    const now = this.ctx.currentTime;
-    const chord = [293.66, 440.0, 587.33, 739.99, 1174.66, 1760.0];
-    chord.forEach((freq, i) => {
-      this.triggerBellVoice(freq, now + i * 0.045, 0.085, 1.45, (i - 2.5) * 0.2);
-    });
-  }
 }

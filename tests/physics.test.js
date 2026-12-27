@@ -6,19 +6,37 @@ import {
   mapNormalizedHandTo3D,
 } from '../public/tv/engine/physics.js';
 
-test('StardustPhysics initializes particles across the 3D floor', () => {
+test('StardustPhysics initializes multi-layer floor stardust, bokeh mist motes, and canopy stars', () => {
   const sim = new StardustPhysics(4000);
   assert.equal(sim.count, 4000);
   assert.equal(sim.pos.length, 4000 * 3);
+  assert.equal(sim.layer.length, 4000);
 
+  let floorCount = 0;
+  let bokehCount = 0;
+  let canopyCount = 0;
   let minX = Infinity;
   let maxX = -Infinity;
   for (let i = 0; i < sim.count; i++) {
     const x = sim.pos[i * 3];
     if (x < minX) minX = x;
     if (x > maxX) maxX = x;
+    if (sim.layer[i] === 0) floorCount++;
+    else if (sim.layer[i] === 1) bokehCount++;
+    else canopyCount++;
   }
   assert.ok(minX < -10 && maxX > 10, 'Floor should span wide across TV perspective');
+  assert.ok(floorCount > 2500, 'Majority of particles should fill the 3D floor');
+  assert.ok(bokehCount > 200, 'Should include floating bokeh/mist motes');
+  assert.ok(canopyCount > 50, 'Should include distant canopy pinpoints');
+});
+
+test('StardustPhysics supports dynamic density resizing up to 60k particles', () => {
+  const sim = new StardustPhysics(12000);
+  assert.equal(sim.count, 12000);
+  sim.resize(60000);
+  assert.equal(sim.count, 60000);
+  assert.equal(sim.pos.length, 60000 * 3);
 });
 
 test('Open hand sweep drags nearby particles along hand velocity (Dumbledore fluid drag)', () => {
@@ -62,20 +80,6 @@ test('Gather state pulls particles into an orb and reports isGathering=true', ()
 
   assert.equal(telemetry.isGathering, true);
   assert.ok(telemetry.stirredEnergy > 0.05, 'Gathering should energize stardust orb');
-});
-
-test('Patronus cast can be toggled ON and OFF cleanly', () => {
-  const sim = new StardustPhysics(2000);
-  assert.equal(sim.patronusEnabled, true);
-
-  assert.equal(sim.castPatronus(0.5, 0.5), true);
-  assert.equal(sim.patronusWaves.length, 1);
-
-  sim.setPatronusEnabled(false);
-  assert.equal(sim.patronusEnabled, false);
-  assert.equal(sim.patronusWaves.length, 0, 'Disabling Patronus clears active waves');
-  assert.equal(sim.castPatronus(0.5, 0.5), false, 'Patronus cast is blocked when switched off');
-  assert.equal(sim.patronusWaves.length, 0);
 });
 
 test('mapNormalizedHandTo3D maps screen corners cleanly into 3D scene bounds', () => {

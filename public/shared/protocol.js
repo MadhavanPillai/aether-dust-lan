@@ -12,16 +12,17 @@ export const EVENTS_CHANNEL_OPTIONS = {
 };
 
 export const HAND_COLORS = [
-  '#f8d07a', // P1 Warm Stardust Gold
-  '#7ae4ff', // P2 Aether Cyan
-  '#d8a4ff', // P3 Astral Violet
-  '#7affc8', // P4 Ethereal Mint
+  '#7ee0ff', // P1 Ice Cyan
+  '#9be8ff', // P2 Silvery Blue
+  '#5ec8db', // P3 Ethereal Teal
+  '#d4f4ff', // P4 Starlight White
 ];
 
 export const DENSITY_PRESETS = {
-  light: { id: 'light', label: 'Light (12k)', count: 12000 },
-  medium: { id: 'medium', label: 'Medium (22k)', count: 22000 },
-  dense: { id: 'dense', label: 'Dense (34k)', count: 34000 },
+  low: { id: 'low', label: 'Low (12k)', count: 12000 },
+  medium: { id: 'medium', label: 'Medium (24k)', count: 24000 },
+  high: { id: 'high', label: 'High (40k)', count: 40000 },
+  ultra: { id: 'ultra', label: 'Ultra (60k)', count: 60000 },
 };
 
 export function getHandColor(slot) {

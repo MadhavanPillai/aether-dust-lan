@@ -16,8 +16,7 @@ const connDot = document.getElementById('connDot');
 const connText = document.getElementById('connText');
 const roomPill = document.getElementById('roomPill');
 const perfPill = document.getElementById('perfPill');
-const densitySelect = document.getElementById('densitySelect');
-const patronusToggleBtn = document.getElementById('patronusToggleBtn');
+const densityBtns = Array.from(document.querySelectorAll('.density-btn'));
 const soundToggleBtn = document.getElementById('soundToggleBtn');
 const qrBtn = document.getElementById('qrBtn');
 const fullscreenBtn = document.getElementById('fullscreenBtn');
@@ -32,8 +31,9 @@ const qrContainer = document.getElementById('qrContainer');
 const qrRoomCode = document.getElementById('qrRoomCode');
 const qrUrlText = document.getElementById('qrUrlText');
 
+let currentDensityId = 'medium';
 const audio = new AetherAudio();
-const physics = new StardustPhysics(DENSITY_PRESETS.medium.count);
+const physics = new StardustPhysics(DENSITY_PRESETS[currentDensityId].count);
 const renderer = new AetherRenderer(glCanvas, overlayCanvas);
 
 // Tracked remote hands (keyed by `${peerId}:${slot}`) with smooth UDP interpolation
@@ -54,35 +54,30 @@ function wakeHud() {
     if (welcomeOverlay.classList.contains('hidden') && qrModal.classList.contains('hidden')) {
       tvHud.classList.add('hud-faded');
     }
-  }, 4500);
+  }, 5500);
 }
 
-function updatePatronusUi() {
-  const on = physics.patronusEnabled;
-  patronusToggleBtn.textContent = on ? 'Patronus: ON' : 'Patronus: OFF';
-  patronusToggleBtn.classList.toggle('btn-active', on);
+function updateDensityUi() {
+  for (const btn of densityBtns) {
+    btn.classList.toggle('btn-active', btn.dataset.density === currentDensityId);
+  }
+}
+
+function setDensity(densityId, broadcast = true) {
+  const preset = DENSITY_PRESETS[densityId];
+  if (!preset) return;
+  currentDensityId = preset.id;
+  physics.resize(preset.count);
+  updateDensityUi();
+  if (broadcast && rtc) {
+    rtc.sendEvent({ type: 'settings-sync', density: currentDensityId });
+  }
 }
 
 function updateSoundUi() {
   const active = !audio.muted && audio.isUnlocked();
   soundToggleBtn.textContent = audio.muted ? 'Sound: OFF' : active ? 'Sound: ON' : 'Tap for Sound';
   soundToggleBtn.classList.toggle('btn-gold-active', !audio.muted);
-}
-
-function setPatronusEnabled(enabled, broadcast = true) {
-  physics.setPatronusEnabled(enabled);
-  updatePatronusUi();
-  if (broadcast && rtc) {
-    rtc.sendEvent({ type: 'settings-sync', patronusEnabled: physics.patronusEnabled });
-  }
-}
-
-function triggerPatronus(nx = 0.5, ny = 0.5) {
-  if (!physics.patronusEnabled) return;
-  const fired = physics.castPatronus(nx, ny);
-  if (fired) {
-    audio.playPatronusCast();
-  }
 }
 
 async function enterExperience(muted) {
@@ -99,6 +94,13 @@ async function enterExperience(muted) {
 enterTvBtn.addEventListener('click', () => enterExperience(false));
 enterMutedBtn.addEventListener('click', () => enterExperience(true));
 
+for (const btn of densityBtns) {
+  btn.addEventListener('click', () => {
+    setDensity(btn.dataset.density, true);
+    wakeHud();
+  });
+}
+
 // TV remote support: Enter / OK / Space unlocks sound when welcome overlay is visible
 window.addEventListener('keydown', (e) => {
   wakeHud();
@@ -110,21 +112,19 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (e.code === 'Space') {
-    e.preventDefault();
-    triggerPatronus(0.5, 0.5);
-  } else if (e.key === 'p' || e.key === 'P') {
-    setPatronusEnabled(!physics.patronusEnabled, true);
-  } else if (e.key === 'm' || e.key === 'M') {
+  if (e.key === 'm' || e.key === 'M') {
     audio.setMuted(!audio.muted);
     if (!audio.muted) audio.unlock();
     updateSoundUi();
+  } else if (e.key === '1') {
+    setDensity('low', true);
+  } else if (e.key === '2') {
+    setDensity('medium', true);
+  } else if (e.key === '3') {
+    setDensity('high', true);
+  } else if (e.key === '4') {
+    setDensity('ultra', true);
   }
-});
-
-patronusToggleBtn.addEventListener('click', () => {
-  setPatronusEnabled(!physics.patronusEnabled, true);
-  wakeHud();
 });
 
 soundToggleBtn.addEventListener('click', async () => {
@@ -136,12 +136,6 @@ soundToggleBtn.addEventListener('click', async () => {
     audio.setMuted(!audio.muted);
   }
   updateSoundUi();
-  wakeHud();
-});
-
-densitySelect.addEventListener('change', () => {
-  const preset = DENSITY_PRESETS[densitySelect.value] || DENSITY_PRESETS.medium;
-  physics.resize(preset.count);
   wakeHud();
 });
 
@@ -216,13 +210,6 @@ window.addEventListener('pointerup', () => {
   if (localPointerHand) localPointerHand.state = 'open';
 });
 
-glCanvas.addEventListener('dblclick', (e) => {
-  const rect = glCanvas.getBoundingClientRect();
-  const nx = (e.clientX - rect.left) / Math.max(1, rect.width);
-  const ny = (e.clientY - rect.top) / Math.max(1, rect.height);
-  triggerPatronus(nx, ny);
-});
-
 window.addEventListener('resize', () => renderer.resize());
 
 // Receive high-frequency UDP hand packets from Phone / Laptop controllers
@@ -259,17 +246,11 @@ function onRemoteHandPacket(peer, msg) {
   }
 }
 
-function onRemoteEvent(peer, msg) {
+function onRemoteEvent(_peer, msg) {
   if (!msg) return;
-  if (msg.type === 'patronus') {
-    triggerPatronus(msg.x ?? 0.5, msg.y ?? 0.5);
-  } else if (msg.type === 'settings-sync') {
-    if (typeof msg.patronusEnabled === 'boolean') {
-      setPatronusEnabled(msg.patronusEnabled, false);
-    }
+  if (msg.type === 'settings-sync') {
     if (msg.density && DENSITY_PRESETS[msg.density]) {
-      densitySelect.value = msg.density;
-      physics.resize(DENSITY_PRESETS[msg.density].count);
+      setDensity(msg.density, false);
     }
   } else if (msg.type === 'calibration-state') {
     calibrationState = msg.active ? msg : null;
@@ -321,8 +302,8 @@ async function initNetwork() {
         connText.textContent = `${liveUdp.length} Camera UDP Live`;
         const rtt = liveUdp.find((p) => p.rttMs != null)?.rttMs;
         if (rtt != null) latestRttMs = rtt;
-        // Sync current Patronus toggle state to newly connected controllers
-        rtc.sendEvent({ type: 'settings-sync', patronusEnabled: physics.patronusEnabled });
+        // Sync current particle density to newly connected controllers
+        rtc.sendEvent({ type: 'settings-sync', density: currentDensityId });
       } else if (controllers.length > 0) {
         connDot.className = 'dot warn';
         connText.textContent = 'Connecting WebRTC...';
@@ -402,7 +383,7 @@ function tick(now) {
   renderer.render(physics, activeHands, calibrationState);
 }
 
-updatePatronusUi();
+updateDensityUi();
 updateSoundUi();
 initNetwork();
 requestAnimationFrame(tick);

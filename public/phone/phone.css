@@ -38,9 +38,23 @@ body {
 }
 
 .preview-card,
+.density-card,
 .cal-card,
 .touchpad-card {
   padding: 14px;
+}
+
+.density-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.density-pills {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
 }
 
 .preview-stage {

@@ -29,14 +29,13 @@
     </div>
 
     <div class="hud-right">
-      <select id="densitySelect" class="btn btn-sm" title="Stardust density">
-        <option value="light">12k Dust (TV Fast)</option>
-        <option value="medium" selected>22k Dust (Balanced)</option>
-        <option value="dense">34k Dust (Dense)</option>
-      </select>
-      <button id="patronusToggleBtn" class="btn btn-sm btn-active" type="button" title="Toggle Patronus Cast">
-        Patronus: ON
-      </button>
+      <div class="density-group" role="group" aria-label="Particle Density">
+        <span class="density-label">Density:</span>
+        <button class="btn btn-sm density-btn" data-density="low" type="button">12k</button>
+        <button class="btn btn-sm density-btn btn-active" data-density="medium" type="button">24k</button>
+        <button class="btn btn-sm density-btn" data-density="high" type="button">40k</button>
+        <button class="btn btn-sm density-btn" data-density="ultra" type="button">60k</button>
+      </div>
       <button id="soundToggleBtn" class="btn btn-sm btn-gold-active" type="button" title="Toggle Jingling Sound">
         Sound: ON
       </button>
@@ -51,10 +50,9 @@
       <div class="welcome-icon">✦</div>
       <h1>Aether Dust</h1>
       <p class="welcome-desc">
-        Command a shimmering 3D floor of luminous stardust on your TV.
-        Sweep your hand to drag flowing light ribbons,
-        <span class="hl-gold">pinch / close your fist</span> to gather a levitating orb,
-        or <span class="hl-cyan">flick upward</span> to cast a Patronus.
+        Command a shimmering 3D floor of ethereal stardust and floating mist on your TV.
+        Sweep your hand to drag flowing light ribbons, or
+        <span class="hl-cyan">pinch / close your fist</span> to gather a levitating orb.
       </p>
       <div class="welcome-actions">
         <button id="enterTvBtn" class="btn btn-primary btn-lg" type="button" autofocus>

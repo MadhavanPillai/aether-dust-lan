@@ -1,6 +1,7 @@
 import { CalibrationWizard } from '../shared/calibration-wizard.js';
 import { HandTracker } from '../shared/hand-tracker.js';
 import {
+  DENSITY_PRESETS,
   fetchServerInfo,
   getRoomFromUrl,
   setRoomInUrl,
@@ -22,8 +23,10 @@ const startCamBtn = document.getElementById('startCamBtn');
 const flipCamBtn = document.getElementById('flipCamBtn');
 const resToggleBtn = document.getElementById('resToggleBtn');
 const handsToggleBtn = document.getElementById('handsToggleBtn');
-const patronusToggleBtn = document.getElementById('patronusToggleBtn');
 const resetDustBtn = document.getElementById('resetDustBtn');
+
+const densityLabel = document.getElementById('densityLabel');
+const densityBtns = Array.from(document.querySelectorAll('.density-btn'));
 
 const calStatusText = document.getElementById('calStatusText');
 const bottomCenterBtn = document.getElementById('bottomCenterBtn');
@@ -38,7 +41,7 @@ const touchpad = document.getElementById('touchpad');
 let facingMode = 'user';
 let ultraFastRes = false;
 let maxHands = 1;
-let patronusEnabled = true;
+let currentDensityId = 'medium';
 let latestRttMs = null;
 let rtc = null;
 
@@ -66,9 +69,12 @@ const wizard = new CalibrationWizard({
   },
 });
 
-function updatePatronusUi() {
-  patronusToggleBtn.textContent = patronusEnabled ? 'Patronus: ON' : 'Patronus: OFF';
-  patronusToggleBtn.classList.toggle('btn-active', patronusEnabled);
+function updateDensityUi() {
+  const preset = DENSITY_PRESETS[currentDensityId] || DENSITY_PRESETS.medium;
+  densityLabel.textContent = preset.label;
+  for (const btn of densityBtns) {
+    btn.classList.toggle('btn-active', btn.dataset.density === currentDensityId);
+  }
 }
 
 function updateCamButtons() {
@@ -102,7 +108,6 @@ tracker = new HandTracker({
     gestureBadge.textContent = primary.state === 'gather' ? 'GATHER ORB' : 'OPEN DRAG';
     gestureBadge.classList.toggle('gather', primary.state === 'gather');
 
-    // During 5-point calibration, pinch locks the active corner/center hands-free
     if (wizard.active) {
       if (primary.pinchEdge) {
         wizard.handlePinchEvent();
@@ -125,10 +130,6 @@ tracker = new HandTracker({
         },
         'tv',
       );
-
-      if (h.flickUp && patronusEnabled) {
-        rtc?.sendEvent({ type: 'patronus', x: h.x, y: h.y }, 'tv');
-      }
     }
   },
 });
@@ -182,11 +183,15 @@ handsToggleBtn.addEventListener('click', () => {
   tracker.setMaxHands(maxHands);
 });
 
-patronusToggleBtn.addEventListener('click', () => {
-  patronusEnabled = !patronusEnabled;
-  updatePatronusUi();
-  rtc?.sendEvent({ type: 'settings-sync', patronusEnabled }, 'tv');
-});
+for (const btn of densityBtns) {
+  btn.addEventListener('click', () => {
+    const id = btn.dataset.density;
+    if (!DENSITY_PRESETS[id]) return;
+    currentDensityId = id;
+    updateDensityUi();
+    rtc?.sendEvent({ type: 'settings-sync', density: currentDensityId }, 'tv');
+  });
+}
 
 resetDustBtn.addEventListener('click', () => {
   rtc?.sendEvent({ type: 'reset-dust' }, 'tv');
@@ -262,7 +267,7 @@ async function init() {
   roomBadge.textContent = `Room ${room}`;
 
   wizard.setFacingMode(facingMode);
-  updatePatronusUi();
+  updateDensityUi();
   updateCamButtons();
 
   rtc = new RtcRoomClient({
@@ -270,9 +275,9 @@ async function init() {
     room,
     name: 'Phone Hand Cam',
     onEvent: (_peer, msg) => {
-      if (msg?.type === 'settings-sync' && typeof msg.patronusEnabled === 'boolean') {
-        patronusEnabled = msg.patronusEnabled;
-        updatePatronusUi();
+      if (msg?.type === 'settings-sync' && msg.density && DENSITY_PRESETS[msg.density]) {
+        currentDensityId = msg.density;
+        updateDensityUi();
       }
     },
     onPeersChange: (peers) => {

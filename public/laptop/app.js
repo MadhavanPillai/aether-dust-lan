@@ -1,5 +1,6 @@
 import { HandTracker } from '../shared/hand-tracker.js';
 import {
+  DENSITY_PRESETS,
   fetchServerInfo,
   getRoomFromUrl,
   setRoomInUrl,
@@ -10,7 +11,7 @@ import { VisionHandFilter } from '../shared/vision-filter.js';
 const roomBadge = document.getElementById('roomBadge');
 const tvDot = document.getElementById('tvDot');
 const tvStatus = document.getElementById('tvStatus');
-const patronusToggleBtn = document.getElementById('patronusToggleBtn');
+const densitySelect = document.getElementById('densitySelect');
 const openTvLink = document.getElementById('openTvLink');
 const mousePad = document.getElementById('mousePad');
 const camVideo = document.getElementById('camVideo');
@@ -19,7 +20,6 @@ const startWebcamBtn = document.getElementById('startWebcamBtn');
 const resetDustBtn = document.getElementById('resetDustBtn');
 
 let rtc = null;
-let patronusEnabled = true;
 let mouseDown = false;
 
 const filter = new VisionHandFilter({ mirrorX: true, useBottomCenterPreset: false });
@@ -45,22 +45,15 @@ const tracker = new HandTracker({
         },
         'tv',
       );
-      if (h.flickUp && patronusEnabled) {
-        rtc?.sendEvent({ type: 'patronus', x: h.x, y: h.y }, 'tv');
-      }
     }
   },
 });
 
-function updatePatronusUi() {
-  patronusToggleBtn.textContent = patronusEnabled ? 'Patronus: ON' : 'Patronus: OFF';
-  patronusToggleBtn.classList.toggle('btn-active', patronusEnabled);
-}
-
-patronusToggleBtn.addEventListener('click', () => {
-  patronusEnabled = !patronusEnabled;
-  updatePatronusUi();
-  rtc?.sendEvent({ type: 'settings-sync', patronusEnabled }, 'tv');
+densitySelect.addEventListener('change', () => {
+  const id = densitySelect.value;
+  if (DENSITY_PRESETS[id]) {
+    rtc?.sendEvent({ type: 'settings-sync', density: id }, 'tv');
+  }
 });
 
 resetDustBtn.addEventListener('click', () => {
@@ -109,13 +102,6 @@ mousePad.addEventListener('pointermove', (e) => {
 window.addEventListener('pointerup', () => {
   mouseDown = false;
 });
-mousePad.addEventListener('dblclick', (e) => {
-  if (!patronusEnabled) return;
-  const rect = mousePad.getBoundingClientRect();
-  const x = (e.clientX - rect.left) / Math.max(1, rect.width);
-  const y = (e.clientY - rect.top) / Math.max(1, rect.height);
-  rtc?.sendEvent({ type: 'patronus', x, y }, 'tv');
-});
 
 async function init() {
   let info = null;
@@ -126,16 +112,14 @@ async function init() {
   setRoomInUrl(room);
   roomBadge.textContent = `Room ${room}`;
   openTvLink.href = `/tv?room=${room}`;
-  updatePatronusUi();
 
   rtc = new RtcRoomClient({
     role: 'laptop',
     room,
     name: 'Laptop Hub',
     onEvent: (_peer, msg) => {
-      if (msg?.type === 'settings-sync' && typeof msg.patronusEnabled === 'boolean') {
-        patronusEnabled = msg.patronusEnabled;
-        updatePatronusUi();
+      if (msg?.type === 'settings-sync' && msg.density && DENSITY_PRESETS[msg.density]) {
+        densitySelect.value = msg.density;
       }
     },
     onPeersChange: (peers) => {

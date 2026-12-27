@@ -78,7 +78,12 @@
       </div>
       <div class="row">
         <span class="pill"><span id="tvDot" class="dot warn"></span><span id="tvStatus">Waiting for TV...</span></span>
-        <button id="patronusToggleBtn" class="btn btn-sm btn-active" type="button">Patronus: ON</button>
+        <select id="densitySelect" class="btn btn-sm" title="Particle Density">
+          <option value="low">Density: 12k (Low)</option>
+          <option value="medium" selected>Density: 24k (Medium)</option>
+          <option value="high">Density: 40k (High)</option>
+          <option value="ultra">Density: 60k (Ultra)</option>
+        </select>
         <a id="openTvLink" class="btn btn-sm btn-primary" href="/tv" target="_blank">Open TV View</a>
       </div>
     </div>
@@ -87,7 +92,7 @@
       <section class="glass-card panel">
         <strong>Mouse Test Pad (UDP Stream to TV)</strong>
         <p style="margin: 4px 0 0; font-size: 0.8rem; color: var(--text-muted);">
-          Move cursor to drag stardust · Hold click to gather orb · Double-click for Patronus
+          Move cursor to drag stardust · Hold click to gather orb
         </p>
         <div id="mousePad" class="mouse-pad">Move mouse here to test UDP streaming</div>
       </section>

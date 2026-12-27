@@ -54,6 +54,22 @@ body {
   flex-wrap: wrap;
 }
 
+.density-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px 3px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(10, 16, 30, 0.82);
+  border: 1px solid var(--border-subtle);
+}
+
+.density-label {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
 .brand-badge {
   display: inline-flex;
   align-items: center;

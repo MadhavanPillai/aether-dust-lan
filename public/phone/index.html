@@ -42,8 +42,21 @@
         <div class="quick-grid">
           <button id="resToggleBtn" class="btn btn-sm" type="button">Res: 320×240</button>
           <button id="handsToggleBtn" class="btn btn-sm" type="button">Hands: 1</button>
-          <button id="patronusToggleBtn" class="btn btn-sm btn-active" type="button">Patronus: ON</button>
-          <button id="resetDustBtn" class="btn btn-sm" type="button">Reset Dust</button>
+          <button id="resetDustBtn" class="btn btn-sm" type="button" style="grid-column: span 2;">Reset Stardust</button>
+        </div>
+      </section>
+
+      <!-- Particle Density Selector (synced live to TV) -->
+      <section class="glass-card density-card">
+        <div class="density-card-header">
+          <strong>Particle Density (TV)</strong>
+          <span id="densityLabel" class="cal-sub">Medium (24k)</span>
+        </div>
+        <div class="density-pills" role="group" aria-label="Particle Density">
+          <button class="btn btn-sm density-btn" data-density="low" type="button">12k</button>
+          <button class="btn btn-sm density-btn btn-active" data-density="medium" type="button">24k</button>
+          <button class="btn btn-sm density-btn" data-density="high" type="button">40k</button>
+          <button class="btn btn-sm density-btn" data-density="ultra" type="button">60k</button>
         </div>
       </section>
 

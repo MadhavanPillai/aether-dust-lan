@@ -1,12 +1,14 @@
 /**
- * Ultra-lightweight WebGL 3D Stardust Floor Renderer + Transparent 3D Ghost Hand Cursor.
+ * Ultra-lightweight WebGL 3D Stardust & Floating Bokeh Mist Renderer + Transparent 3D Hand Cursor.
  *
- * Designed specifically for smooth 60 FPS operation on Smart TV browsers:
- * - Zero heavy 3D engine bundle or multi-pass bloom overhead.
- * - Single-pass additive-glow GLSL point sprites (works on WebGL2 and WebGL1).
- * - Automatic DPR cap (<= 1.5) to stay silky on 4K TV displays.
- * - Renders a small, semi-transparent ethereal hand cursor in 3D space showing ONLY
- *   the hand's live movement and pose (open / gather).
+ * Inspired by the Wizardmore atmospheric particle field (without Patronus):
+ * - Pitch-obsidian / midnight-teal void with heavy distance fog falloff.
+ * - Layer 0 (Floor & Dragged Ribbon Stardust): crisp sparkling ice-cyan (#7ee0ff),
+ *   electric cerulean (#33a3d6), and deep sapphire (#1b5c85) specks that ignite into
+ *   bright silvery-white cores with electric-blue halos when dragged.
+ * - Layer 1 (Floating Bokeh / Mist Motes): larger (10–26 px), ultra-soft Gaussian
+ *   radial-falloff translucent teal/cyan orbs (#3aa0b8–#5ec8db) drifting in 3D depth.
+ * - Layer 2 (Upper Canopy Pinpoints): fine distant pale-white / ice-blue stars.
  */
 
 const VERTEX_SHADER_SRC = `
@@ -14,41 +16,61 @@ attribute vec3 aPos;
 attribute float aColorMix;
 attribute float aEnergy;
 attribute float aSeed;
+attribute float aLayer;
 
 uniform mat4 uViewProj;
 uniform float uTime;
 uniform float uPointScale;
-uniform float uPatronusBoost;
 
 varying vec3 vColor;
 varying float vAlpha;
+varying float vLayer;
 
 void main() {
   vec4 clip = uViewProj * vec4(aPos, 1.0);
   gl_Position = clip;
 
   float depth = max(1.2, clip.w);
-  float twinkle = 0.78 + 0.22 * sin(uTime * 2.6 + aSeed * 3.1);
-  float boost = 1.0 + aEnergy * 0.95;
+  float twinkle = 0.76 + 0.24 * sin(uTime * 2.4 + aSeed * 3.7);
+  vLayer = aLayer;
 
-  gl_PointSize = clamp((uPointScale * (0.9 + aEnergy * 0.65) * twinkle) / depth, 1.5, 22.0);
+  // Heavy atmospheric distance fog like Wizardmore's dark forest void
+  float fog = clamp(1.32 - depth * 0.052, 0.14, 1.0);
 
-  // Cosmic Aether Dust palette: warm gold -> luminous cyan-white -> astral violet
-  vec3 gold = vec3(1.0, 0.80, 0.42);
-  vec3 cyan = vec3(0.54, 0.91, 1.0);
-  vec3 violet = vec3(0.84, 0.62, 1.0);
-  vec3 patronusSilver = vec3(0.82, 0.96, 1.0);
+  if (aLayer > 1.5) {
+    // Layer 2: Distant upper canopy pinpoints (crisp, tiny 1.5 - 3.5 px)
+    gl_PointSize = clamp((24.0 * twinkle) / depth, 1.4, 3.6);
+    vColor = mix(vec3(0.60, 0.72, 0.83), vec3(0.84, 0.91, 0.96), aColorMix);
+    vAlpha = clamp(0.42 * twinkle * fog, 0.10, 0.65);
+  } else if (aLayer > 0.5) {
+    // Layer 1: Larger soft floating bokeh / mist motes (8 - 28 px translucent teal/cyan)
+    float moteScale = 2.6 + 1.4 * fract(aSeed * 1.73);
+    gl_PointSize = clamp((uPointScale * moteScale * (1.0 + aEnergy * 0.45)) / depth, 6.0, 32.0);
+    vec3 teal = vec3(0.22, 0.63, 0.72);
+    vec3 cyanAura = vec3(0.37, 0.80, 0.88);
+    vec3 brightCore = vec3(0.75, 0.95, 1.0);
+    vec3 baseMote = mix(teal, cyanAura, aColorMix);
+    vColor = mix(baseMote, brightCore, aEnergy * 0.55);
+    vAlpha = clamp((0.24 + aEnergy * 0.34) * twinkle * fog, 0.08, 0.68);
+  } else {
+    // Layer 0: Dense 3D floor stardust & dragged sparkling ribbon
+    float sizeJitter = 0.75 + 0.55 * fract(aSeed * 2.17);
+    gl_PointSize = clamp((uPointScale * sizeJitter * (0.95 + aEnergy * 0.85) * twinkle) / depth, 1.5, 20.0);
 
-  vec3 baseCol = aColorMix < 0.5
-    ? mix(gold, cyan, aColorMix * 2.0)
-    : mix(cyan, violet, (aColorMix - 0.5) * 2.0);
+    vec3 deepSapphire = vec3(0.11, 0.36, 0.54);
+    vec3 cerulean = vec3(0.20, 0.64, 0.86);
+    vec3 iceCyan = vec3(0.50, 0.88, 1.0);
+    vec3 electricHalo = vec3(0.24, 0.68, 1.0);
 
-  // Energized dragged particles glow hotter & brighter like luminous liquid starlight
-  vec3 hotCol = mix(baseCol, vec3(1.0, 0.98, 0.92), aEnergy * 0.55);
-  vColor = mix(hotCol, patronusSilver, uPatronusBoost * aEnergy * 0.65);
+    vec3 baseCol = aColorMix < 0.45
+      ? mix(deepSapphire, cerulean, aColorMix / 0.45)
+      : mix(cerulean, iceCyan, (aColorMix - 0.45) / 0.55);
 
-  float distFade = clamp(1.38 - depth * 0.048, 0.22, 1.0);
-  vAlpha = clamp((0.52 + aEnergy * 0.48) * twinkle * distFade * boost, 0.12, 1.0);
+    // Energized dragged particles flare to silvery-white core + electric cerulean halo
+    vec3 flared = mix(electricHalo, vec3(0.95, 0.99, 1.0), 0.58 + aEnergy * 0.42);
+    vColor = mix(baseCol, flared, aEnergy * 0.85);
+    vAlpha = clamp((0.46 + aEnergy * 0.54) * twinkle * fog, 0.12, 1.0);
+  }
 }
 `;
 
@@ -56,23 +78,31 @@ const FRAGMENT_SHADER_SRC = `
 precision mediump float;
 varying vec3 vColor;
 varying float vAlpha;
+varying float vLayer;
 
 void main() {
   vec2 c = gl_PointCoord - vec2(0.5);
   float r2 = dot(c, c);
   if (r2 > 0.25) discard;
 
-  // Soft star-core + additive glow halo (no heavy bloom pass needed!)
-  float core = exp(-r2 * 24.0);
-  float halo = exp(-r2 * 7.5) * 0.55;
-  float intensity = core + halo;
+  float intensity;
+  if (vLayer > 0.5 && vLayer < 1.5) {
+    // Ultra-soft Gaussian bokeh / mist mote falloff
+    float softBody = exp(-r2 * 10.5);
+    float faintCore = exp(-r2 * 32.0) * 0.32;
+    intensity = softBody * 0.78 + faintCore;
+  } else {
+    // Crisp starlight core + luminous cerulean halo
+    float core = exp(-r2 * 28.0);
+    float halo = exp(-r2 * 8.5) * 0.48;
+    intensity = core + halo;
+  }
 
   gl_FragColor = vec4(vColor * intensity, vAlpha * intensity);
 }
 `;
 
-// Compact 11-joint ghost-hand bone pairs (indices into the 11-joint UDP array)
-// 0:wrist, 1:thumbMcp, 2:thumbTip, 3:idxMcp, 4:idxTip, 5:midMcp, 6:midTip, 7:ringMcp, 8:ringTip, 9:pinkyMcp, 10:pinkyTip
+// Compact 11-joint ghost-hand bone pairs
 const GHOST_BONES = [
   [0, 1], [1, 2],
   [0, 3], [3, 4],
@@ -82,7 +112,6 @@ const GHOST_BONES = [
   [3, 5], [5, 7], [7, 9],
 ];
 
-// Default fallback open-hand silhouette (11 x,y pairs relative to palm center)
 const DEFAULT_OPEN_JOINTS = [
   0.0, 1.0,
   -0.55, 0.55, -0.95, 0.05,
@@ -215,16 +244,17 @@ export class AetherRenderer {
     this.locColorMix = gl.getAttribLocation(program, 'aColorMix');
     this.locEnergy = gl.getAttribLocation(program, 'aEnergy');
     this.locSeed = gl.getAttribLocation(program, 'aSeed');
+    this.locLayer = gl.getAttribLocation(program, 'aLayer');
 
     this.uViewProj = gl.getUniformLocation(program, 'uViewProj');
     this.uTime = gl.getUniformLocation(program, 'uTime');
     this.uPointScale = gl.getUniformLocation(program, 'uPointScale');
-    this.uPatronusBoost = gl.getUniformLocation(program, 'uPatronusBoost');
 
     this.bufPos = gl.createBuffer();
     this.bufColorMix = gl.createBuffer();
     this.bufEnergy = gl.createBuffer();
     this.bufSeed = gl.createBuffer();
+    this.bufLayer = gl.createBuffer();
 
     this.staticUploadedCount = 0;
 
@@ -234,7 +264,6 @@ export class AetherRenderer {
   }
 
   resize() {
-    // Cap DPR at 1.5 so 4K TV browsers stay locked at 60 FPS
     this.dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const rect = this.glCanvas.getBoundingClientRect();
     this.width = Math.max(1, Math.floor(rect.width));
@@ -257,9 +286,6 @@ export class AetherRenderer {
     this.viewProj = mulMat4(proj, view);
   }
 
-  /**
-   * Projects a 3D world coordinate into 2D overlay canvas pixels.
-   */
   projectToScreen(x, y, z) {
     const m = this.viewProj;
     const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
@@ -277,12 +303,12 @@ export class AetherRenderer {
 
   render(physics, hands3D = [], calibrationState = null) {
     const gl = this.gl;
-    gl.clearColor(0.02, 0.027, 0.07, 1.0);
+    // Pitch-obsidian midnight-teal backdrop matching Wizardmore atmosphere
+    gl.clearColor(0.008, 0.02, 0.04, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
     gl.useProgram(this.program);
 
-    // Upload static attributes only when particle count changes
     if (this.staticUploadedCount !== physics.count) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.bufColorMix);
       gl.bufferData(gl.ARRAY_BUFFER, physics.colorMix, gl.STATIC_DRAW);
@@ -290,10 +316,12 @@ export class AetherRenderer {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.bufSeed);
       gl.bufferData(gl.ARRAY_BUFFER, physics.seed, gl.STATIC_DRAW);
 
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.bufLayer);
+      gl.bufferData(gl.ARRAY_BUFFER, physics.layer, gl.STATIC_DRAW);
+
       this.staticUploadedCount = physics.count;
     }
 
-    // Dynamic position & energy buffers
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bufPos);
     gl.bufferData(gl.ARRAY_BUFFER, physics.pos, gl.DYNAMIC_DRAW);
     gl.enableVertexAttribArray(this.locPos);
@@ -312,17 +340,18 @@ export class AetherRenderer {
     gl.enableVertexAttribArray(this.locSeed);
     gl.vertexAttribPointer(this.locSeed, 1, gl.FLOAT, false, 0, 0);
 
-    const patronusBoost = physics.patronusWaves.length > 0 ? physics.patronusWaves[0].strength : 0;
-    const pointScale = 58.0 * this.dpr * (this.height / 720);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bufLayer);
+    gl.enableVertexAttribArray(this.locLayer);
+    gl.vertexAttribPointer(this.locLayer, 1, gl.FLOAT, false, 0, 0);
+
+    const pointScale = 54.0 * this.dpr * (this.height / 720);
 
     gl.uniformMatrix4fv(this.uViewProj, false, this.viewProj);
     gl.uniform1f(this.uTime, physics.time);
     gl.uniform1f(this.uPointScale, pointScale);
-    gl.uniform1f(this.uPatronusBoost, patronusBoost);
 
     gl.drawArrays(gl.POINTS, 0, physics.count);
 
-    // Draw small transparent 3D ghost hand cursor(s) + calibration target on the lightweight 2D overlay
     this.renderOverlay(hands3D, calibrationState);
   }
 
@@ -332,7 +361,7 @@ export class AetherRenderer {
     const ph = this.overlayCanvas.height;
     ctx.clearRect(0, 0, pw, ph);
 
-    // 1) Small transparent 3D hand cursor(s)
+    // Small transparent 3D hand cursor(s)
     for (let i = 0; i < hands3D.length; i++) {
       const hand = hands3D[i];
       const proj = this.projectToScreen(hand.x, hand.y, hand.z);
@@ -347,15 +376,14 @@ export class AetherRenderer {
             : DEFAULT_OPEN_JOINTS;
 
       const isGather = hand.state === 'gather';
-      const strokeRgb = isGather ? '248, 208, 122' : '150, 232, 255';
+      const strokeRgb = isGather ? '220, 245, 255' : '126, 224, 255';
 
       ctx.save();
       ctx.translate(proj.x, proj.y);
 
-      // Soft translucent palm aura
-      const auraR = scale * (isGather ? 1.15 : 0.95);
+      const auraR = scale * (isGather ? 1.25 : 0.95);
       const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, auraR);
-      grad.addColorStop(0, `rgba(${strokeRgb}, 0.22)`);
+      grad.addColorStop(0, `rgba(${strokeRgb}, 0.24)`);
       grad.addColorStop(0.55, `rgba(${strokeRgb}, 0.08)`);
       grad.addColorStop(1, `rgba(${strokeRgb}, 0)`);
       ctx.fillStyle = grad;
@@ -363,8 +391,7 @@ export class AetherRenderer {
       ctx.arc(0, 0, auraR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Delicate semi-transparent hand skeleton cursor (only hand movement, no video!)
-      ctx.strokeStyle = `rgba(${strokeRgb}, 0.38)`;
+      ctx.strokeStyle = `rgba(${strokeRgb}, 0.36)`;
       ctx.lineWidth = Math.max(1.5, 2.2 * this.dpr);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -381,8 +408,7 @@ export class AetherRenderer {
       }
       ctx.stroke();
 
-      // Tiny translucent fingertip pearls
-      ctx.fillStyle = `rgba(255, 255, 255, 0.44)`;
+      ctx.fillStyle = 'rgba(235, 250, 255, 0.45)';
       const tips = [2, 4, 6, 8, 10];
       const dotR = Math.max(1.8, 2.5 * this.dpr);
       for (let t = 0; t < tips.length; t++) {
@@ -397,7 +423,7 @@ export class AetherRenderer {
       ctx.restore();
     }
 
-    // 2) Active 5-Point TV Calibration target reticle
+    // Active 5-Point TV Calibration target reticle
     if (calibrationState?.active && calibrationState.target) {
       const tx = calibrationState.target.x * pw;
       const ty = calibrationState.target.y * ph;
@@ -405,13 +431,13 @@ export class AetherRenderer {
       const r = 28 * this.dpr * pulse;
 
       ctx.save();
-      ctx.strokeStyle = 'rgba(248, 208, 122, 0.92)';
+      ctx.strokeStyle = 'rgba(126, 224, 255, 0.92)';
       ctx.lineWidth = 3 * this.dpr;
       ctx.beginPath();
       ctx.arc(tx, ty, r, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.fillStyle = 'rgba(248, 208, 122, 0.95)';
+      ctx.fillStyle = 'rgba(220, 245, 255, 0.95)';
       ctx.beginPath();
       ctx.arc(tx, ty, 5 * this.dpr, 0, Math.PI * 2);
       ctx.fill();
