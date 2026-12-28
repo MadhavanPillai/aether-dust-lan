@@ -41,6 +41,7 @@ export class HandTracker {
     this.maxHands = Math.max(1, Math.min(2, maxHands));
     this.idealWidth = idealWidth;
     this.idealHeight = idealHeight;
+    this.wideAngle = true;
     this.onResult = onResult;
     this.onStatus = onStatus;
 
@@ -56,9 +57,33 @@ export class HandTracker {
     this.running = false;
     this.rafId = null;
     this.lastVideoTime = -1;
+    this.frameCounter = 0;
     this.fpsCounter = { frames: 0, lastSec: performance.now(), fps: 0 };
     this.inferMs = 0;
     this.calibrationOverlay = null;
+  }
+
+  async setWideAngle(enabled) {
+    this.wideAngle = Boolean(enabled);
+    if (this.stream) {
+      await this.applyWideAngleZoom(this.stream);
+    }
+  }
+
+  async applyWideAngleZoom(stream) {
+    try {
+      const track = stream?.getVideoTracks?.()[0];
+      if (!track?.getCapabilities || !track?.applyConstraints) return false;
+      const caps = track.getCapabilities();
+      if (caps?.zoom && typeof caps.zoom.min === 'number') {
+        const targetZoom = this.wideAngle ? caps.zoom.min : Math.min(caps.zoom.max, Math.max(caps.zoom.min, 1.0));
+        await track.applyConstraints({ advanced: [{ zoom: targetZoom }] });
+        return true;
+      }
+    } catch {
+      // Device/browser does not expose optical zoom constraints
+    }
+    return false;
   }
 
   setCalibrationOverlay(state) {
@@ -171,6 +196,10 @@ export class HandTracker {
       });
     }
 
+    if (facingMode === 'environment') {
+      await this.applyWideAngleZoom(this.stream);
+    }
+
     this.videoEl.srcObject = this.stream;
     this.videoEl.playsInline = true;
     this.videoEl.muted = true;
@@ -262,7 +291,11 @@ export class HandTracker {
       this.secondaryFilter.resetTracking();
     }
 
-    this.drawPreview(landmarksList, hands);
+    // Throttle local preview canvas redraw to every 2nd frame to keep mobile tracking smooth
+    this.frameCounter += 1;
+    if (this.frameCounter % 2 === 0 || this.calibrationOverlay?.active) {
+      this.drawPreview(landmarksList, hands);
+    }
 
     this.onResult({
       hands,

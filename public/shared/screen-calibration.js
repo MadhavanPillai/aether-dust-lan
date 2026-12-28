@@ -357,6 +357,36 @@ export function createBottomCenterTvPreset(facingMode = 'user') {
   });
 }
 
+/**
+ * Generates a projective calibration tuned for tilting the BACK camera upward
+ * (0°..45°) with optional wide-angle FOV compensation.
+ *
+ * As tilt increases, the top of the interaction zone narrows (perspective keystone)
+ * and shifts higher in the camera frame while the bottom widens toward the viewer.
+ */
+export function createBackCamTiltPreset(tiltDeg = 20, wideAngle = true) {
+  const t = Math.max(0, Math.min(45, Number(tiltDeg) || 0)) / 45; // 0..1
+  const fovPad = wideAngle ? 0.06 : 0.0;
+
+  const topInset = 0.14 + fovPad + t * 0.11;
+  const botInset = Math.max(0.06, 0.14 + fovPad - t * 0.05);
+  const topY = Math.max(0.06, 0.18 - t * 0.09);
+  const botY = Math.min(0.92, 0.76 + t * 0.11);
+  const centerY = topY + (botY - topY) * (0.48 - t * 0.06);
+
+  const points = {
+    tl: { x: topInset, y: topY },
+    tr: { x: 1 - topInset, y: topY },
+    br: { x: 1 - botInset, y: botY },
+    bl: { x: botInset, y: botY },
+    center: { x: 0.5, y: centerY },
+  };
+
+  return buildScreenCalibration(points, {
+    preset: `back-tilt-${Math.round(t * 45)}deg${wideAngle ? '-wide' : ''}`,
+  });
+}
+
 export function getProjectedScreenQuad(calibration) {
   if (!calibration?.inverseHomography) return null;
   const corners = [

@@ -176,6 +176,7 @@ function handlePointerMove(clientX, clientY) {
   const vz = (pos3d.z - prev3d.z) / dt;
 
   localPointerHand = {
+    id: 'local-pointer',
     x: pos3d.x,
     y: pos3d.y,
     z: pos3d.z,
@@ -217,17 +218,26 @@ function onRemoteHandPacket(peer, msg) {
   if (!msg || msg.t !== 'h') return;
   const key = `${peer.peerId}:${msg.s ?? 0}`;
   const now = performance.now();
-  const target = mapNormalizedHandTo3D(msg.x, msg.y, msg.z ?? 0.5);
+  const target = mapNormalizedHandTo3D(msg.x, msg.y, 0.5);
+
+  // Convert normalized screen velocity (vx, vy) into 3D scene velocity for dead-reckoning
+  const tvx = typeof msg.vx === 'number' ? msg.vx * 19.5 : 0;
+  const tvy = typeof msg.vy === 'number' ? -msg.vy * 5.0 : 0;
+  const tvz = typeof msg.vy === 'number' ? msg.vy * 8.2 : 0;
 
   let entry = remoteHands.get(key);
   if (!entry) {
     entry = {
+      id: key,
       x: target.x,
       y: target.y,
       z: target.z,
       tx: target.x,
       ty: target.y,
       tz: target.z,
+      tvx,
+      tvy,
+      tvz,
       vx: 0,
       vy: 0,
       vz: 0,
@@ -240,6 +250,9 @@ function onRemoteHandPacket(peer, msg) {
     entry.tx = target.x;
     entry.ty = target.y;
     entry.tz = target.z;
+    entry.tvx = tvx;
+    entry.tvy = tvy;
+    entry.tvz = tvz;
     entry.state = msg.st === 'g' ? 'gather' : 'open';
     if (Array.isArray(msg.j)) entry.joints = msg.j;
     entry.updatedAt = now;
@@ -328,10 +341,13 @@ let fpsFrames = 0;
 let fpsLastSec = performance.now();
 let currentFps = 60;
 
+// Critically-damped 2nd-order spring angular frequency (rad/s) for silky C1-continuous hand sync
+const SPRING_OMEGA = 17.5;
+
 function tick(now) {
   requestAnimationFrame(tick);
 
-  const dt = Math.min(0.04, Math.max(0.004, (now - lastFrameMs) / 1000));
+  const dt = Math.min(0.036, Math.max(0.004, (now - lastFrameMs) / 1000));
   lastFrameMs = now;
 
   fpsFrames += 1;
@@ -343,24 +359,40 @@ function tick(now) {
     perfPill.textContent = `${currentFps} FPS · UDP ${rttLabel}`;
   }
 
-  // Gather active 3D hands (smoothly interpolating UDP targets)
+  // Advance remote hands with critically-damped spring + bounded velocity dead-reckoning
   const activeHands = [];
-  const lerpFactor = 1 - Math.exp(-26 * dt);
+  const expTerm = Math.exp(-SPRING_OMEGA * dt);
 
   for (const [key, h] of remoteHands.entries()) {
-    if (now - h.updatedAt > 450) {
+    const ageMs = now - h.updatedAt;
+    if (ageMs > 500) {
       remoteHands.delete(key);
       continue;
     }
-    const prevX = h.x;
-    const prevY = h.y;
-    const prevZ = h.z;
-    h.x += (h.tx - h.x) * lerpFactor;
-    h.y += (h.ty - h.y) * lerpFactor;
-    h.z += (h.tz - h.z) * lerpFactor;
-    h.vx = (h.x - prevX) / dt;
-    h.vy = (h.y - prevY) / dt;
-    h.vz = (h.z - prevZ) / dt;
+
+    // Gentle dead-reckoning up to 55ms bridges 15-25 FPS mobile packets seamlessly
+    const leadSec = Math.min(0.055, ageMs / 1000);
+    const goalX = h.tx + h.tvx * leadSec;
+    const goalY = h.ty + h.tvy * leadSec;
+    const goalZ = h.tz + h.tvz * leadSec;
+
+    // Exact analytical critically-damped spring update (zero overshoot, C1-smooth velocity)
+    const dx = h.x - goalX;
+    const dy = h.y - goalY;
+    const dz = h.z - goalZ;
+
+    const tx = (h.vx + SPRING_OMEGA * dx) * dt;
+    const ty = (h.vy + SPRING_OMEGA * dy) * dt;
+    const tz = (h.vz + SPRING_OMEGA * dz) * dt;
+
+    h.x = goalX + (dx + tx) * expTerm;
+    h.y = goalY + (dy + ty) * expTerm;
+    h.z = goalZ + (dz + tz) * expTerm;
+
+    h.vx = (h.vx - SPRING_OMEGA * tx) * expTerm;
+    h.vy = (h.vy - SPRING_OMEGA * ty) * expTerm;
+    h.vz = (h.vz - SPRING_OMEGA * tz) * expTerm;
+
     activeHands.push(h);
   }
 

@@ -60,11 +60,11 @@
         </div>
       </section>
 
-      <!-- Bottom-Center TV Calibration Card -->
+      <!-- Bottom-Center TV Calibration & Back-Cam Tilt Card -->
       <section class="glass-card cal-card">
         <div class="cal-header">
           <div>
-            <strong>TV Alignment</strong>
+            <strong>TV Alignment &amp; Wide Tilt</strong>
             <div id="calStatusText" class="cal-sub">Bottom-Center TV Preset Active</div>
           </div>
           <div class="cal-btns">
@@ -73,6 +73,21 @@
             </button>
             <button id="calibrate5ptBtn" class="btn btn-sm" type="button">
               5-Point Calibrate
+            </button>
+          </div>
+        </div>
+
+        <div class="tilt-row">
+          <div class="tilt-slider-wrap">
+            <label for="backTiltSlider" class="cal-sub">
+              Back-Cam Tilt: <strong id="backTiltVal">20°</strong>
+            </label>
+            <input id="backTiltSlider" type="range" min="0" max="45" step="1" value="20" />
+          </div>
+          <div class="cal-btns">
+            <button id="wideAngleBtn" class="btn btn-sm btn-active" type="button">Wide: ON</button>
+            <button id="lockDistBtn" class="btn btn-sm" type="button" title="Lock current distance as 1.0x">
+              Lock Dist
             </button>
           </div>
         </div>

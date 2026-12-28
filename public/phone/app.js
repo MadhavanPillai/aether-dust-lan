@@ -31,6 +31,10 @@ const densityBtns = Array.from(document.querySelectorAll('.density-btn'));
 const calStatusText = document.getElementById('calStatusText');
 const bottomCenterBtn = document.getElementById('bottomCenterBtn');
 const calibrate5ptBtn = document.getElementById('calibrate5ptBtn');
+const backTiltSlider = document.getElementById('backTiltSlider');
+const backTiltVal = document.getElementById('backTiltVal');
+const wideAngleBtn = document.getElementById('wideAngleBtn');
+const lockDistBtn = document.getElementById('lockDistBtn');
 const calWizardPanel = document.getElementById('calWizardPanel');
 const calPromptText = document.getElementById('calPromptText');
 const lockPointBtn = document.getElementById('lockPointBtn');
@@ -41,6 +45,8 @@ const touchpad = document.getElementById('touchpad');
 let facingMode = 'user';
 let ultraFastRes = false;
 let maxHands = 1;
+let wideAngle = true;
+let backTiltDeg = 20;
 let currentDensityId = 'medium';
 let latestRttMs = null;
 let rtc = null;
@@ -56,6 +62,8 @@ const wizard = new CalibrationWizard({
     calWizardPanel.classList.toggle('hidden', !snap.active);
     if (snap.active) {
       calPromptText.textContent = `${snap.stepIndex + 1}/${snap.totalSteps}: ${snap.step.prompt}`;
+    } else if (snap.preset.startsWith('back-tilt')) {
+      calStatusText.textContent = `Back-Cam Tilt ${backTiltDeg}°${wideAngle ? ' (Wide)' : ''}`;
     } else if (snap.preset.startsWith('bottom-center-tv')) {
       calStatusText.textContent = `Bottom-Center TV Preset (${facingMode === 'user' ? 'Front' : 'Back'} Cam)`;
     } else if (snap.isCalibrated) {
@@ -105,7 +113,7 @@ tracker = new HandTracker({
 
     const primary = hands[0];
     gestureBadge.classList.remove('hidden');
-    gestureBadge.textContent = primary.state === 'gather' ? 'GATHER ORB' : 'OPEN DRAG';
+    gestureBadge.textContent = primary.state === 'gather' ? 'HOLD PIECE' : 'FABRIC DRAG';
     gestureBadge.classList.toggle('gather', primary.state === 'gather');
 
     if (wizard.active) {
@@ -115,7 +123,7 @@ tracker = new HandTracker({
       return;
     }
 
-    // Stream each tracked hand over the unordered UDP-like WebRTC DataChannel
+    // Stream each tracked hand + smoothed velocity over the unordered UDP-like WebRTC DataChannel
     for (let i = 0; i < hands.length; i++) {
       const h = hands[i];
       rtc?.sendHand(
@@ -124,7 +132,8 @@ tracker = new HandTracker({
           s: h.slot,
           x: h.x,
           y: h.y,
-          z: h.z,
+          vx: h.vx,
+          vy: h.vy,
           st: h.state === 'gather' ? 'g' : 'o',
           j: h.joints,
         },
@@ -158,6 +167,9 @@ startCamBtn.addEventListener('click', async () => {
 flipCamBtn.addEventListener('click', async () => {
   facingMode = facingMode === 'user' ? 'environment' : 'user';
   wizard.setFacingMode(facingMode);
+  if (facingMode === 'environment') {
+    wizard.applyBackCamTiltPreset(backTiltDeg, wideAngle, true);
+  }
   updateCamButtons();
   if (tracker.running) {
     try {
@@ -199,6 +211,29 @@ resetDustBtn.addEventListener('click', () => {
 
 bottomCenterBtn.addEventListener('click', () => {
   wizard.applyBottomCenterPreset(true);
+});
+
+backTiltSlider.addEventListener('input', () => {
+  backTiltDeg = Number(backTiltSlider.value) || 0;
+  backTiltVal.textContent = `${backTiltDeg}°`;
+  wizard.applyBackCamTiltPreset(backTiltDeg, wideAngle, true);
+});
+
+wideAngleBtn.addEventListener('click', async () => {
+  wideAngle = !wideAngle;
+  wideAngleBtn.textContent = wideAngle ? 'Wide: ON' : 'Wide: OFF';
+  wideAngleBtn.classList.toggle('btn-active', wideAngle);
+  await tracker.setWideAngle(wideAngle);
+  if (facingMode === 'environment') {
+    wizard.applyBackCamTiltPreset(backTiltDeg, wideAngle, true);
+  }
+});
+
+lockDistBtn.addEventListener('click', () => {
+  const locked = filter.lockReferenceDistance();
+  calStatusText.textContent = locked
+    ? `Distance normalized at current reach (${Math.round(locked * 100)}%)`
+    : 'Hold your hand in view first to lock distance';
 });
 
 calibrate5ptBtn.addEventListener('click', () => {

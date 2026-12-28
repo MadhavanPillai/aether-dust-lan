@@ -14,7 +14,7 @@ function lowPassAlpha(cutoffHz, dt) {
 }
 
 class OneEuroAxis {
-  constructor(minCutoff = 1.6, beta = 0.045, dCutoff = 1.0) {
+  constructor(minCutoff = 1.25, beta = 0.028, dCutoff = 1.0) {
     this.minCutoff = minCutoff;
     this.beta = beta;
     this.dCutoff = dCutoff;
@@ -45,16 +45,9 @@ class OneEuroAxis {
   }
 }
 
-// 11 key landmarks for compact UDP ghost-hand rendering:
-// wrist (0), thumb tip (4), index mcp (5), index tip (8),
-// middle mcp (9), middle tip (12), ring mcp (13), ring tip (16),
-// pinky mcp (17), pinky tip (20), thumb mcp (2)
+// 11 key landmarks for compact UDP ghost-hand rendering
 const GHOST_JOINT_INDICES = [0, 2, 4, 5, 8, 9, 12, 13, 16, 17, 20];
 
-/**
- * Extracts compact normalized local hand joints relative to palm center (landmark 9)
- * so the TV can draw a crisp, tiny, semi-transparent 3D hand cursor from ~140 bytes per UDP packet.
- */
 export function extractCompactHandJoints(landmarks, mirrorX = true) {
   if (!landmarks || landmarks.length < 21) return null;
   const palm = landmarks[9];
@@ -64,8 +57,8 @@ export function extractCompactHandJoints(landmarks, mirrorX = true) {
 
   for (let i = 0; i < GHOST_JOINT_INDICES.length; i++) {
     const lm = landmarks[GHOST_JOINT_INDICES[i]];
-    const dx = ((mirrorX ? -(lm.x - palm.x) : lm.x - palm.x) / palmSpan);
-    const dy = ((lm.y - palm.y) / palmSpan);
+    const dx = (mirrorX ? -(lm.x - palm.x) : lm.x - palm.x) / palmSpan;
+    const dy = (lm.y - palm.y) / palmSpan;
     out.push(Math.round(dx * 100) / 100, Math.round(dy * 100) / 100);
   }
   return out;
@@ -73,12 +66,11 @@ export function extractCompactHandJoints(landmarks, mirrorX = true) {
 
 /**
  * VisionHandFilter:
- * - Applies Bottom-Center TV preset or 5-point homography to raw MediaPipe landmarks.
- * - Uses One-Euro adaptive filtering for buttery-smooth yet ultra-responsive 3D dragging.
- * - Detects:
- *   * `open`   : open palm / fingers for Dumbledore fluid ribbon dragging
- *   * `gather` : thumb+index pinch OR closed fist to gather stardust into a levitating orb
- *   * `flickUp`: rapid upward sweep while open (triggers Patronus cast if enabled)
+ * - Applies Bottom-Center TV preset, Back-Cam Tilt preset, or 5-point homography.
+ * - Normalizes hand-to-camera distance using smoothed apparent palm span so stepping closer
+ *   or farther from the camera nullifies zoom effects (scale-invariant screen mapping).
+ * - Uses One-Euro adaptive filtering + velocity smoothing for buttery-smooth UDP sync.
+ * - Detects open hand (`open`) vs pinch/closed fist (`gather`) with hysteresis.
  */
 export class VisionHandFilter {
   constructor(options = {}) {
@@ -89,12 +81,12 @@ export class VisionHandFilter {
     this.pinchReleaseRatio = options.pinchReleaseRatio ?? 0.56;
     this.fistCloseRatio = options.fistCloseRatio ?? 1.05;
     this.fistReleaseRatio = options.fistReleaseRatio ?? 1.28;
-    this.flickVelocityThreshold = options.flickVelocityThreshold ?? -1.65;
-    this.flickCooldownMs = options.flickCooldownMs ?? 1200;
+    this.normalizeDistance = options.normalizeDistance ?? true;
+    this.refPalmSpan = options.refPalmSpan ?? 0.14;
+    this.filteredPalmSpan = null;
 
-    this.filterX = new OneEuroAxis(options.minCutoff ?? 1.8, options.beta ?? 0.055);
-    this.filterY = new OneEuroAxis(options.minCutoff ?? 1.8, options.beta ?? 0.055);
-    this.filterZ = new OneEuroAxis(1.2, 0.02);
+    this.filterX = new OneEuroAxis(options.minCutoff ?? 1.25, options.beta ?? 0.028);
+    this.filterY = new OneEuroAxis(options.minCutoff ?? 1.25, options.beta ?? 0.028);
 
     this.calibration = null;
     this.offsetX = 0;
@@ -107,7 +99,6 @@ export class VisionHandFilter {
     this.vy = 0;
     this.isGathering = false;
     this.isPinched = false;
-    this.lastFlickMs = -Infinity;
 
     this.rawHistory = [];
     this.currentRaw = null;
@@ -122,12 +113,28 @@ export class VisionHandFilter {
     if (typeof opts.mirrorX === 'boolean') this.mirrorX = opts.mirrorX;
     if (typeof opts.marginX === 'number') this.marginX = opts.marginX;
     if (typeof opts.marginY === 'number') this.marginY = opts.marginY;
+    if (typeof opts.normalizeDistance === 'boolean') {
+      this.normalizeDistance = opts.normalizeDistance;
+    }
+    if (typeof opts.refPalmSpan === 'number' && opts.refPalmSpan > 0.03) {
+      this.refPalmSpan = opts.refPalmSpan;
+    }
+  }
+
+  /**
+   * Locks the current apparent palm size as the 1.0x reference distance.
+   */
+  lockReferenceDistance() {
+    if (this.filteredPalmSpan && this.filteredPalmSpan > 0.035) {
+      this.refPalmSpan = this.filteredPalmSpan;
+      return this.refPalmSpan;
+    }
+    return null;
   }
 
   resetTracking() {
     this.filterX.reset();
     this.filterY.reset();
-    this.filterZ.reset();
     this.lastTimeMs = null;
     this.lastX = null;
     this.lastY = null;
@@ -135,6 +142,7 @@ export class VisionHandFilter {
     this.vy = 0;
     this.isGathering = false;
     this.isPinched = false;
+    this.filteredPalmSpan = null;
   }
 
   setCalibration(cal) {
@@ -177,31 +185,40 @@ export class VisionHandFilter {
 
   getStableCalibrationPoint() {
     if (this.rawHistory.length === 0) return this.getCurrentRawPoint();
-    // Use point ~120ms prior to pinch so pinch motion doesn't pull the calibration target
     const idx = Math.max(0, this.rawHistory.length - 4);
     return { ...this.rawHistory[idx] };
   }
 
-  mapCameraToScreen(u, v) {
+  mapCameraToScreen(u, v, scaleComp = 1.0) {
+    let sx;
+    let sy;
     if (this.calibration?.homography) {
       const mapped = applyHomography(this.calibration.homography, u, v);
       if (mapped) {
-        return {
-          x: clamp(mapped.x + this.offsetX, -0.05, 1.05),
-          y: clamp(mapped.y + this.offsetY, -0.05, 1.05),
-        };
+        sx = mapped.x + this.offsetX;
+        sy = mapped.y + this.offsetY;
       }
     }
-    const sx = (u - this.marginX) / Math.max(0.1, 1 - 2 * this.marginX);
-    const sy = (v - this.marginY) / Math.max(0.1, 1 - 2 * this.marginY);
+    if (sx === undefined || sy === undefined) {
+      sx = (u - this.marginX) / Math.max(0.1, 1 - 2 * this.marginX) + this.offsetX;
+      sy = (v - this.marginY) / Math.max(0.1, 1 - 2 * this.marginY) + this.offsetY;
+    }
+
+    // Distance normalization around screen center (0.5, 0.5) nullifies camera zoom effects:
+    // stepping closer (larger palm -> scaleComp < 1) prevents overshooting;
+    // stepping farther (smaller palm -> scaleComp > 1) keeps full screen reach.
+    const normX = 0.5 + (sx - 0.5) * scaleComp;
+    const normY = 0.5 + (sy - 0.5) * scaleComp;
+
     return {
-      x: clamp(sx + this.offsetX, -0.05, 1.05),
-      y: clamp(sy + this.offsetY, -0.05, 1.05),
+      x: clamp(normX, -0.05, 1.05),
+      y: clamp(normY, -0.05, 1.05),
     };
   }
 
   /**
-   * Processes 21 MediaPipe hand landmarks and returns a compact, smoothed hand state.
+   * Processes 21 MediaPipe hand landmarks and returns a compact, distance-normalized,
+   * smoothed hand state with velocity for dead-reckoning interpolation on TV.
    */
   update(landmarks, nowMs = performance.now()) {
     if (!landmarks || landmarks.length < 21) return null;
@@ -215,37 +232,49 @@ export class VisionHandFilter {
     const ringTip = landmarks[16];
     const pinkyTip = landmarks[20];
 
-    // Anchor at palm-index blend for rock-steady dragging + accurate pointing
+    // Anchor at palm center (wrist-to-middleMcp blend) so finger curling doesn't jerk position
     const rawU = this.mirrorX
-      ? 1 - (middleMcp.x * 0.65 + indexTip.x * 0.35)
-      : middleMcp.x * 0.65 + indexTip.x * 0.35;
-    const rawV = middleMcp.y * 0.65 + indexTip.y * 0.35;
+      ? 1 - (middleMcp.x * 0.78 + wrist.x * 0.22)
+      : middleMcp.x * 0.78 + wrist.x * 0.22;
+    const rawV = middleMcp.y * 0.78 + wrist.y * 0.22;
 
     this.currentRaw = { x: rawU, y: rawV };
     this.rawHistory.push(this.currentRaw);
     if (this.rawHistory.length > 10) this.rawHistory.shift();
 
-    const mapped = this.mapCameraToScreen(rawU, rawV);
     const dt =
       this.lastTimeMs === null
-        ? 1 / 60
-        : clamp((nowMs - this.lastTimeMs) / 1000, 0.004, 0.12);
+        ? 1 / 30
+        : clamp((nowMs - this.lastTimeMs) / 1000, 0.004, 0.14);
     this.lastTimeMs = nowMs;
 
+    // Smooth apparent palm size to normalize distance from camera (nullifying zoom effects)
+    const palmSpan = Math.max(0.03, Math.hypot(middleMcp.x - wrist.x, middleMcp.y - wrist.y));
+    if (this.filteredPalmSpan === null) {
+      this.filteredPalmSpan = palmSpan;
+    } else {
+      const spanAlpha = 1 - Math.exp(-3.2 * dt); // ~310ms time constant (steady against brief curls)
+      this.filteredPalmSpan += (palmSpan - this.filteredPalmSpan) * spanAlpha;
+    }
+
+    const scaleComp = this.normalizeDistance
+      ? clamp(this.refPalmSpan / Math.max(0.035, this.filteredPalmSpan), 0.45, 2.25)
+      : 1.0;
+
+    const mapped = this.mapCameraToScreen(rawU, rawV, scaleComp);
     const x = clamp(this.filterX.filter(mapped.x, dt), 0, 1);
     const y = clamp(this.filterY.filter(mapped.y, dt), 0, 1);
 
-    // Depth proxy from apparent palm size (larger palm = closer to camera/TV)
-    const palmSize = Math.hypot(middleMcp.x - wrist.x, middleMcp.y - wrist.y);
-    const normZ = clamp((palmSize - 0.08) / 0.24, 0, 1);
-    const z = this.filterZ.filter(normZ, dt);
+    // Lock Z to constant 0.5 so camera distance changes never cause zoom/depth jumps
+    const z = 0.5;
 
-    // Smoothed screen velocity (normalized units / sec)
+    // Smooth screen-space velocity (normalized units / sec) for TV fluid interpolation
     if (this.lastX !== null && this.lastY !== null) {
-      const instVx = (x - this.lastX) / dt;
-      const instVy = (y - this.lastY) / dt;
-      this.vx = this.vx * 0.45 + instVx * 0.55;
-      this.vy = this.vy * 0.45 + instVy * 0.55;
+      const instVx = clamp((x - this.lastX) / dt, -4.5, 4.5);
+      const instVy = clamp((y - this.lastY) / dt, -4.5, 4.5);
+      const velAlpha = 1 - Math.exp(-14 * dt);
+      this.vx += (instVx - this.vx) * velAlpha;
+      this.vy += (instVy - this.vy) * velAlpha;
     }
     this.lastX = x;
     this.lastY = y;
@@ -275,28 +304,16 @@ export class VisionHandFilter {
 
     const openFactor = clamp((avgTipDist - 0.85) / 1.05, 0, 1);
 
-    // Upward flick detection (only when hand is open & moving fast upward)
-    let flickUp = false;
-    if (
-      !this.isGathering &&
-      this.vy < this.flickVelocityThreshold &&
-      Math.abs(this.vy) > Math.abs(this.vx) * 1.25 &&
-      nowMs - this.lastFlickMs > this.flickCooldownMs
-    ) {
-      flickUp = true;
-      this.lastFlickMs = nowMs;
-    }
-
     return {
       x: Math.round(x * 10000) / 10000,
       y: Math.round(y * 10000) / 10000,
-      z: Math.round(z * 1000) / 1000,
+      z,
       vx: Math.round(this.vx * 1000) / 1000,
       vy: Math.round(this.vy * 1000) / 1000,
+      scaleComp: Math.round(scaleComp * 100) / 100,
       state: this.isGathering ? 'gather' : 'open',
       openFactor: Math.round(openFactor * 100) / 100,
       pinchEdge,
-      flickUp,
       joints: extractCompactHandJoints(landmarks, this.mirrorX),
       raw: { x: rawU, y: rawV },
     };

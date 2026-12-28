@@ -1,6 +1,7 @@
 import {
   CALIBRATION_STEPS,
   CALIBRATION_STEP_MAP,
+  createBackCamTiltPreset,
   createBottomCenterTvPreset,
 } from './screen-calibration.js';
 
@@ -90,6 +91,19 @@ export class CalibrationWizard {
     this.emitState({ statusText: 'Bottom-Center TV Preset Active' });
     if (announce) {
       this.onMessage('Calibrated for Phone at Bottom-Center of TV');
+    }
+    return res;
+  }
+
+  applyBackCamTiltPreset(tiltDeg = 20, wideAngle = true, announce = true) {
+    const res = createBackCamTiltPreset(tiltDeg, wideAngle);
+    if (!res.ok) return res;
+    this.filter.setCalibration(res.calibration);
+    this.persistCurrent();
+    this.active = false;
+    this.emitState({ statusText: `Back Cam Tilt ${tiltDeg}°${wideAngle ? ' Wide' : ''}` });
+    if (announce) {
+      this.onMessage(`Back Cam calibrated (${tiltDeg}° tilt${wideAngle ? ', Wide-Angle' : ''})`);
     }
     return res;
   }

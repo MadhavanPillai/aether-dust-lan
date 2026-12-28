@@ -142,6 +142,29 @@ body {
   flex-wrap: wrap;
 }
 
+.tilt-row {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tilt-slider-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 160px;
+}
+
+.tilt-slider-wrap input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent-cyan);
+}
+
 .cal-wizard {
   margin-top: 12px;
   padding-top: 12px;

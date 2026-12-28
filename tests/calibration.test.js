@@ -3,9 +3,19 @@ import test from 'node:test';
 import {
   applyHomography,
   buildScreenCalibration,
+  createBackCamTiltPreset,
   createBottomCenterTvPreset,
   getProjectedScreenQuad,
 } from '../public/shared/screen-calibration.js';
+
+test('createBackCamTiltPreset adapts keystone smoothly for tilted wide-angle back camera', () => {
+  const flat = createBackCamTiltPreset(0, true);
+  const tilted = createBackCamTiltPreset(35, true);
+  assert.equal(flat.ok, true);
+  assert.equal(tilted.ok, true);
+  assert.ok(tilted.calibration.points.tl.x > flat.calibration.points.tl.x, 'Tilting upward should narrow top keystone');
+  assert.ok(tilted.calibration.rmsError < 0.03);
+});
 
 test('createBottomCenterTvPreset produces valid projective calibration for TV bottom-center', () => {
   const res = createBottomCenterTvPreset('user');
