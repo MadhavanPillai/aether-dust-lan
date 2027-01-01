@@ -85,6 +85,15 @@
     </div>
   </div>
 
+  <!-- Toggleable Latency Profiler HUD (?debug=1 or press D) -->
+  <aside id="latencyHud" class="latency-hud hidden" aria-label="Latency Profiler HUD">
+    <div class="latency-hud-title">
+      <span>LATENCY PROFILER</span>
+      <span class="latency-hud-key">[D] hide</span>
+    </div>
+    <div id="latencyHudBody" class="latency-hud-body">Waiting for samples...</div>
+  </aside>
+
   <script type="module" src="/tv/app.js"></script>
 </body>
 </html>

@@ -4,6 +4,26 @@ body {
   padding: 12px;
 }
 
+.mobile-perf-overlay {
+  position: fixed;
+  right: 8px;
+  bottom: 8px;
+  z-index: 60;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgba(6, 10, 22, 0.84);
+  border: 1px solid rgba(126, 224, 255, 0.32);
+  color: #cfefff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.7rem;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  cursor: pointer;
+  user-select: none;
+}
+
 .phone-shell {
   max-width: 520px;
   margin: 0 auto;

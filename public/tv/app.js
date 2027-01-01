@@ -1,4 +1,5 @@
 import { AetherAudio } from '../shared/audio.js';
+import { CSV_HEADER, TvLatencyProfiler } from '../shared/latency-profiler.js';
 import {
   DENSITY_PRESETS,
   fetchServerInfo,
@@ -20,6 +21,8 @@ const densityBtns = Array.from(document.querySelectorAll('.density-btn'));
 const soundToggleBtn = document.getElementById('soundToggleBtn');
 const qrBtn = document.getElementById('qrBtn');
 const fullscreenBtn = document.getElementById('fullscreenBtn');
+const latencyHud = document.getElementById('latencyHud');
+const latencyHudBody = document.getElementById('latencyHudBody');
 
 const welcomeOverlay = document.getElementById('welcomeOverlay');
 const enterTvBtn = document.getElementById('enterTvBtn');
@@ -35,6 +38,33 @@ let currentDensityId = 'medium';
 const audio = new AetherAudio();
 const physics = new StardustPhysics(DENSITY_PRESETS[currentDensityId].count);
 const renderer = new AetherRenderer(glCanvas, overlayCanvas);
+const tvProfiler = new TvLatencyProfiler(60);
+
+let debugHudVisible = new URLSearchParams(window.location.search).get('debug') === '1';
+let csvHeaderLogged = false;
+let lastHudDrawMs = 0;
+
+function setDebugHudVisible(visible) {
+  debugHudVisible = Boolean(visible);
+  latencyHud?.classList.toggle('hidden', !debugHudVisible);
+  if (debugHudVisible) renderLatencyHud();
+}
+
+function renderLatencyHud() {
+  if (!debugHudVisible || !latencyHudBody) return;
+  const s = tvProfiler.getSnapshot();
+  latencyHudBody.textContent = [
+    `Mobile Cam  : ${s.mobileFps.toFixed(1)} FPS (${s.mobileRes})`,
+    `MediaPipe   : ${s.inferAvgMs.toFixed(1)} ms avg / ${s.inferP95Ms.toFixed(1)} ms p95`,
+    `Post-Proc   : ${s.postAvgMs.toFixed(1)} ms avg`,
+    `UDP 1-Way   : ${s.transitAvgMs.toFixed(1)} ms avg / ${s.transitMaxMs.toFixed(1)} ms max`,
+    `Dropped Seq : ${s.droppedSeq}`,
+    `Recv->rAF   : ${s.recvToRenderMs.toFixed(1)} ms`,
+    `TV Render   : ${s.renderMs.toFixed(1)} ms (${s.tvFps.toFixed(1)} FPS)`,
+    `--------------------------------`,
+    `Est. Total  : ${s.totalEstMs.toFixed(1)} ms`,
+  ].join('\n');
+}
 
 // Tracked remote hands (keyed by `${peerId}:${slot}`) with smooth UDP interpolation
 const remoteHands = new Map();
@@ -104,6 +134,10 @@ for (const btn of densityBtns) {
 // TV remote support: Enter / OK / Space unlocks sound when welcome overlay is visible
 window.addEventListener('keydown', (e) => {
   wakeHud();
+  if (e.key === 'd' || e.key === 'D') {
+    setDebugHudVisible(!debugHudVisible);
+    return;
+  }
   if (!welcomeOverlay.classList.contains('hidden')) {
     if (e.key === 'Enter' || e.key === ' ' || e.key === 'OK') {
       e.preventDefault();
@@ -218,6 +252,7 @@ function onRemoteHandPacket(peer, msg) {
   if (!msg || msg.t !== 'h') return;
   const key = `${peer.peerId}:${msg.s ?? 0}`;
   const now = performance.now();
+  tvProfiler.recordHandPacket(peer.peerId, msg, now);
   const target = mapNormalizedHandTo3D(msg.x, msg.y, 0.5);
 
   // Convert normalized screen velocity (vx, vy) into 3D scene velocity for dead-reckoning
@@ -311,6 +346,10 @@ async function initNetwork() {
     room: activeRoom,
     name: 'TV Display',
     onHand: onRemoteHandPacket,
+    onUdpPong: (_peer, t0, recvNow) => {
+      const oneWay = tvProfiler.recordPong(t0, recvNow);
+      latestRttMs = Math.max(1, Math.round(oneWay * 2));
+    },
     onEvent: onRemoteEvent,
     onPeersChange: (peers) => {
       const controllers = peers.filter((p) => p.role === 'phone' || p.role === 'laptop');
@@ -333,6 +372,21 @@ async function initNetwork() {
     },
   });
   rtc.connect();
+
+  // Send lightweight unordered UDP ping every 1000ms to measure 1-way WebRTC transit lag
+  setInterval(() => {
+    rtc?.sendHandPing();
+  }, 1000);
+
+  // Print periodic 5-second CSV summary to console.log for easy copy-paste profiling
+  setInterval(() => {
+    if (!debugHudVisible && tvProfiler.packetsReceived === 0) return;
+    if (!csvHeaderLogged) {
+      console.log(`[AetherLatencyCSV] ${CSV_HEADER}`);
+      csvHeaderLogged = true;
+    }
+    console.log(`[AetherLatencyCSV] ${tvProfiler.formatCsvRow()}`);
+  }, 5000);
 }
 
 // Main 60 FPS animation loop
@@ -346,6 +400,9 @@ const SPRING_OMEGA = 17.5;
 
 function tick(now) {
   requestAnimationFrame(tick);
+
+  const frameStartNow = performance.now();
+  tvProfiler.onFrameStart(frameStartNow);
 
   const dt = Math.min(0.036, Math.max(0.004, (now - lastFrameMs) / 1000));
   lastFrameMs = now;
@@ -409,6 +466,7 @@ function tick(now) {
     }
   }
 
+  const renderStart = performance.now();
   const telemetry = physics.step(dt, activeHands);
   audio.updateDragSound(
     telemetry.dragSpeed,
@@ -418,8 +476,15 @@ function tick(now) {
   );
 
   renderer.render(physics, activeHands, calibrationState);
+  tvProfiler.recordRenderDuration(performance.now() - renderStart);
+
+  if (debugHudVisible && frameStartNow - lastHudDrawMs >= 250) {
+    lastHudDrawMs = frameStartNow;
+    renderLatencyHud();
+  }
 }
 
+setDebugHudVisible(debugHudVisible);
 updateDensityUi();
 updateSoundUi();
 initNetwork();

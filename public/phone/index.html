@@ -8,12 +8,17 @@
   <link rel="stylesheet" href="/phone/phone.css" />
 </head>
 <body>
+  <div id="mobileLatencyOverlay" class="mobile-perf-overlay" title="Tap to hide latency overlay">
+    -- FPS | Infer --ms | P95 --ms | --
+  </div>
+
   <div class="phone-shell">
     <header class="phone-header">
       <div class="title-row">
         <span class="sparkle">✦</span>
         <strong>Aether Dust</strong>
         <span id="roomBadge" class="pill">Room ----</span>
+        <button id="togglePerfBtn" class="btn btn-sm btn-active" type="button" title="Toggle Latency Overlay">Perf</button>
       </div>
       <div class="status-row">
         <span class="pill"><span id="tvDot" class="dot warn"></span><span id="tvStatus">Connecting TV...</span></span>

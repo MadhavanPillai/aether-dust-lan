@@ -224,3 +224,44 @@ body {
   color: var(--text-muted);
   line-height: 1.4;
 }
+
+.latency-hud {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 30;
+  min-width: 305px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(5, 9, 20, 0.86);
+  border: 1px solid rgba(126, 224, 255, 0.34);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: #d7f2ff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.latency-hud-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  color: #7ee0ff;
+  border-bottom: 1px solid rgba(126, 224, 255, 0.2);
+  padding-bottom: 5px;
+  margin-bottom: 6px;
+  letter-spacing: 0.04em;
+}
+
+.latency-hud-key {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.latency-hud-body {
+  white-space: pre;
+}

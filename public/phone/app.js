@@ -1,5 +1,6 @@
 import { CalibrationWizard } from '../shared/calibration-wizard.js';
 import { HandTracker } from '../shared/hand-tracker.js';
+import { MobileLatencyProfiler } from '../shared/latency-profiler.js';
 import {
   DENSITY_PRESETS,
   fetchServerInfo,
@@ -13,6 +14,8 @@ const roomBadge = document.getElementById('roomBadge');
 const tvDot = document.getElementById('tvDot');
 const tvStatus = document.getElementById('tvStatus');
 const telemetryPill = document.getElementById('telemetryPill');
+const mobileLatencyOverlay = document.getElementById('mobileLatencyOverlay');
+const togglePerfBtn = document.getElementById('togglePerfBtn');
 
 const camVideo = document.getElementById('camVideo');
 const previewCanvas = document.getElementById('previewCanvas');
@@ -50,6 +53,18 @@ let backTiltDeg = 20;
 let currentDensityId = 'medium';
 let latestRttMs = null;
 let rtc = null;
+let perfOverlayVisible = true;
+
+const mobileProfiler = new MobileLatencyProfiler(60);
+
+function setPerfOverlayVisible(visible) {
+  perfOverlayVisible = Boolean(visible);
+  mobileLatencyOverlay?.classList.toggle('hidden', !perfOverlayVisible);
+  togglePerfBtn?.classList.toggle('btn-active', perfOverlayVisible);
+}
+
+togglePerfBtn?.addEventListener('click', () => setPerfOverlayVisible(!perfOverlayVisible));
+mobileLatencyOverlay?.addEventListener('click', () => setPerfOverlayVisible(false));
 
 const filter = new VisionHandFilter({ mirrorX: true, useBottomCenterPreset: true });
 
@@ -102,9 +117,22 @@ tracker = new HandTracker({
   onStatus: (msg) => {
     previewOverlayMsg.innerHTML = msg;
   },
-  onResult: ({ hands, fps, inferMs, resolution }) => {
+  onResult: ({ hands, fps, inferMs, tFrame, tInferDone, width, height, resolution }) => {
+    const tSend = performance.now();
+    const pktMeta = mobileProfiler.recordFrame({
+      tFrame: tFrame ?? tSend,
+      tInferDone: tInferDone ?? tSend,
+      tSend,
+      width,
+      height,
+    });
+    const snap = mobileProfiler.getSnapshot();
+
     const rttLabel = latestRttMs != null ? `${latestRttMs}ms` : '--';
     telemetryPill.textContent = `UDP ${rttLabel} · ${fps} FPS · ${inferMs}ms (${resolution})`;
+    if (perfOverlayVisible && mobileLatencyOverlay) {
+      mobileLatencyOverlay.textContent = `${snap.fps.toFixed(1)} FPS | Infer ${snap.inferAvgMs.toFixed(1)}ms | P95 ${snap.inferP95Ms.toFixed(1)}ms | ${snap.resolution}`;
+    }
 
     if (hands.length === 0) {
       gestureBadge.classList.add('hidden');
@@ -123,7 +151,7 @@ tracker = new HandTracker({
       return;
     }
 
-    // Stream each tracked hand + smoothed velocity over the unordered UDP-like WebRTC DataChannel
+    // Stream each tracked hand + smoothed velocity + compact telemetry over unordered UDP DataChannel
     for (let i = 0; i < hands.length; i++) {
       const h = hands[i];
       rtc?.sendHand(
@@ -136,6 +164,12 @@ tracker = new HandTracker({
           vy: h.vy,
           st: h.state === 'gather' ? 'g' : 'o',
           j: h.joints,
+          seq: pktMeta.seq,
+          tSend: pktMeta.tSend,
+          inferMs: pktMeta.inferMs,
+          postMs: pktMeta.postMs,
+          mFps: pktMeta.mFps,
+          res: pktMeta.res,
         },
         'tv',
       );

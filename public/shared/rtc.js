@@ -26,6 +26,7 @@ export class RtcRoomClient {
     onStatus = () => {},
     onPeersChange = () => {},
     onHand = () => {},
+    onUdpPong = () => {},
     onEvent = () => {},
   }) {
     this.role = role;
@@ -36,6 +37,7 @@ export class RtcRoomClient {
     this.onStatus = onStatus;
     this.onPeersChange = onPeersChange;
     this.onHand = onHand;
+    this.onUdpPong = onUdpPong;
     this.onEvent = onEvent;
 
     this.ws = null;
@@ -247,6 +249,16 @@ export class RtcRoomClient {
       }
 
       if (channel.label === HAND_CHANNEL_NAME) {
+        if (data.type === 'ping' && typeof data.t0 === 'number') {
+          this.sendToChannel(entry.handChannel, { type: 'pong', t0: data.t0 }, false);
+          return;
+        }
+        if (data.type === 'pong' && typeof data.t0 === 'number') {
+          const recvNow = performance.now();
+          entry.rttMs = Math.max(1, Math.round(recvNow - data.t0));
+          this.onUdpPong(entry, data.t0, recvNow);
+          return;
+        }
         this.onHand(entry, data);
         return;
       }
@@ -374,6 +386,24 @@ export class RtcRoomClient {
     if (entry.eventsChannel?.readyState === 'open') {
       this.sendToChannel(entry.eventsChannel, { type: 'ping', ts: performance.now() });
     }
+  }
+
+  /**
+   * Sends a lightweight clock-sync ping over the unordered `hand` DataChannel
+   * to measure true 1-way WebRTC UDP transit lag.
+   */
+  sendHandPing(targetRole = null) {
+    let sent = 0;
+    const t0 = performance.now();
+    for (const entry of this.peers.values()) {
+      if (targetRole && entry.role !== targetRole) continue;
+      if (entry.handChannel?.readyState === 'open') {
+        if (this.sendToChannel(entry.handChannel, { type: 'ping', t0 }, false)) {
+          sent += 1;
+        }
+      }
+    }
+    return sent;
   }
 
   getConnectedSummary() {

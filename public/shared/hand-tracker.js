@@ -255,21 +255,21 @@ export class HandTracker {
     if (video.currentTime === this.lastVideoTime) return;
     this.lastVideoTime = video.currentTime;
 
-    const now = performance.now();
-    const t0 = now;
+    const tFrame = performance.now();
     let detection;
     try {
-      detection = this.landmarker.detectForVideo(video, now);
+      detection = this.landmarker.detectForVideo(video, tFrame);
     } catch {
       return;
     }
-    this.inferMs = performance.now() - t0;
+    const tInferDone = performance.now();
+    this.inferMs = tInferDone - tFrame;
 
     this.fpsCounter.frames += 1;
-    if (now - this.fpsCounter.lastSec >= 1000) {
+    if (tFrame - this.fpsCounter.lastSec >= 1000) {
       this.fpsCounter.fps = this.fpsCounter.frames;
       this.fpsCounter.frames = 0;
-      this.fpsCounter.lastSec = now;
+      this.fpsCounter.lastSec = tFrame;
     }
 
     this.syncSecondaryFilter();
@@ -278,14 +278,14 @@ export class HandTracker {
     const hands = [];
 
     if (landmarksList.length > 0) {
-      const h0 = this.filter.update(landmarksList[0], now);
+      const h0 = this.filter.update(landmarksList[0], tFrame);
       if (h0) hands.push({ slot: 0, ...h0 });
     } else {
       this.filter.resetTracking();
     }
 
     if (this.maxHands > 1 && landmarksList.length > 1) {
-      const h1 = this.secondaryFilter.update(landmarksList[1], now);
+      const h1 = this.secondaryFilter.update(landmarksList[1], tFrame);
       if (h1) hands.push({ slot: 1, ...h1 });
     } else {
       this.secondaryFilter.resetTracking();
@@ -301,6 +301,10 @@ export class HandTracker {
       hands,
       fps: this.fpsCounter.fps,
       inferMs: Math.round(this.inferMs),
+      tFrame,
+      tInferDone,
+      width: video.videoWidth || this.idealWidth,
+      height: video.videoHeight || this.idealHeight,
       resolution: `${video.videoWidth}x${video.videoHeight}`,
       facingMode: this.facingMode,
     });
